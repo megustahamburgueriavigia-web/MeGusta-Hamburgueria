@@ -1,0 +1,201 @@
+import React, { useState, useEffect } from 'react';
+import { Printer, X, Bluetooth, Usb, CheckCircle2, Loader2, AlertCircle, RefreshCw, FileText, MessageCircle } from 'lucide-react';
+import { defaultPrinterService } from '../lib/PrinterService';
+import { Order } from '../types';
+import { executePrint, generateOrderText } from '../lib/printer';
+
+interface PrintReceiptModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  title: string;
+  htmlContent: string;
+  order?: Order;
+}
+
+export const PrintReceiptModal: React.FC<PrintReceiptModalProps> = ({
+  isOpen,
+  onClose,
+  title,
+  htmlContent,
+  order
+}) => {
+  const [connectedName, setConnectedName] = useState<string | null>(null);
+  const [isConnecting, setIsConnecting] = useState(false);
+  const [feedback, setFeedback] = useState<{ type: 'success' | 'error' | 'info' | 'warning'; text: string } | null>(null);
+
+  useEffect(() => {
+    if (isOpen) {
+      const status = defaultPrinterService.checkStatus();
+      setConnectedName(status.name);
+      setFeedback(null);
+    }
+  }, [isOpen]);
+
+  if (!isOpen) return null;
+
+  const handleConnectBT = async () => {
+    setIsConnecting(true);
+    setFeedback({ type: 'info', text: 'Buscando impressoras Bluetooth...' });
+    const res = await defaultPrinterService.connect();
+    setIsConnecting(false);
+    if (res.success && res.name) {
+      setConnectedName(res.name);
+      setFeedback({ type: 'success', text: `Conectado com sucesso: ${res.name}` });
+    } else if (res.error) {
+      setFeedback({ type: 'error', text: res.error });
+    }
+  };
+
+  const handleDisconnect = () => {
+    defaultPrinterService.disconnect();
+    setConnectedName(null);
+    setFeedback({ type: 'info', text: 'Impressora desconectada. O sistema usará o gerenciador padrão do dispositivo.' });
+  };
+
+  const handlePrint = async () => {
+    // Se a impressora Bluetooth ESC/POS estiver conectada e for um pedido válido
+    if (connectedName && order) {
+      setFeedback({ type: 'info', text: 'Enviando dados para a impressora térmica...' });
+      const res = await defaultPrinterService.printOrder(order);
+      if (!res.success) {
+        setFeedback({ type: 'warning', text: `Falha BLE: ${res.error}` });
+      } else {
+        setFeedback({ type: 'success', text: 'Impressão enviada com sucesso!' });
+        setTimeout(() => onClose(), 1500);
+      }
+      return;
+    }
+
+    // Fallback: Sistema Padrão (HTML via Iframe / PDF)
+    try {
+      await executePrint(htmlContent);
+    } catch (err: any) {
+      setFeedback({ type: 'error', text: 'Erro ao enviar impressão via sistema.' });
+    }
+  };
+
+
+  const handleWhatsAppShare = () => {
+    if (!order) return;
+    const textStr = generateOrderText(order);
+    const encoded = encodeURIComponent(textStr);
+    window.open(`https://wa.me/?text=${encoded}`, '_blank');
+  };
+
+  const handlePdfFallback = async () => {
+
+    try {
+      await executePrint(htmlContent);
+    } catch (err: any) {
+      setFeedback({ type: 'error', text: 'Erro ao gerar PDF/Salvar.' });
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 z-50 no-print">
+      <div className="bg-neutral-900 border border-neutral-800 w-full max-w-md rounded-2xl p-5 shadow-2xl space-y-4">
+        <div className="flex justify-between items-center border-b border-neutral-800 pb-3">
+          <h3 className="text-sm font-black uppercase text-white flex items-center gap-2">
+            <Printer className="w-4 h-4 text-red-500" /> {title}
+          </h3>
+          <button onClick={onClose} className="text-neutral-400 hover:text-white">
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        {/* Bluetooth Connection Bar */}
+        <div className="bg-neutral-950 p-3 rounded-xl border border-neutral-800 space-y-2">
+          <div className="flex items-center justify-between text-xs">
+            <span className="font-bold uppercase tracking-wider text-neutral-400 flex items-center gap-1.5">
+              <Bluetooth className="w-3.5 h-3.5 text-blue-400" /> Web Bluetooth ESC/POS
+            </span>
+            {connectedName ? (
+              <span className="text-emerald-400 font-bold flex items-center gap-1 text-[11px] bg-emerald-950/60 px-2 py-0.5 rounded border border-emerald-800/50">
+                <CheckCircle2 className="w-3 h-3" /> {connectedName}
+              </span>
+            ) : (
+              <span className="text-neutral-500 font-medium text-[11px]">Não conectado</span>
+            )}
+          </div>
+
+          <div className="flex items-center gap-2">
+            {!connectedName ? (
+              <button
+                type="button"
+                onClick={handleConnectBT}
+                disabled={isConnecting}
+                className="w-full bg-blue-900/40 hover:bg-blue-800/60 border border-blue-700/50 text-blue-200 py-1.5 px-2 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1.5 transition"
+              >
+                {isConnecting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Bluetooth className="w-3.5 h-3.5 text-blue-400" />}
+                Buscar Impressora BLE (Tentar Reconectar)
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={handleDisconnect}
+                className="w-full bg-red-950/50 hover:bg-red-900/60 border border-red-800/50 text-red-300 py-1.5 px-2 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 transition"
+              >
+                <RefreshCw className="w-3 h-3" /> Trocar Impressora / Desconectar
+              </button>
+            )}
+          </div>
+
+          {feedback && (
+            <div
+              className={`p-2 rounded text-[11px] font-medium flex items-start gap-1.5 ${
+                feedback.type === 'success'
+                  ? 'bg-emerald-950/80 text-emerald-300 border border-emerald-800/50'
+                  : feedback.type === 'warning'
+                  ? 'bg-amber-950/80 text-amber-300 border border-amber-800/50'
+                  : feedback.type === 'error'
+                  ? 'bg-red-950/80 text-red-300 border border-red-800/50'
+                  : 'bg-blue-950/80 text-blue-300 border border-blue-800/50'
+              }`}
+            >
+              {feedback.type === 'error' || feedback.type === 'warning' ? <AlertCircle className="w-3.5 h-3.5 shrink-0" /> : <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />}
+              <span>{feedback.text}</span>
+            </div>
+          )}
+
+          {(feedback?.type === 'warning' || feedback?.type === 'error' || !connectedName) && order && (
+             <div className="flex gap-2 mt-2">
+               <button
+                 onClick={handlePdfFallback}
+                 className="flex-1 bg-amber-900/40 hover:bg-amber-800/60 border border-amber-700/50 text-amber-200 py-1.5 px-2 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1.5 transition"
+               >
+                 <FileText className="w-3.5 h-3.5" /> Salvar / PDF
+               </button>
+               <button
+                 onClick={handleWhatsAppShare}
+                 className="flex-1 bg-emerald-900/40 hover:bg-emerald-800/60 border border-emerald-700/50 text-emerald-200 py-1.5 px-2 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1.5 transition"
+               >
+                 <MessageCircle className="w-3.5 h-3.5" /> Enviar WhatsApp
+               </button>
+             </div>
+          )}
+
+        </div>
+
+        {/* Paper Receipt Simulation */}
+        <div className="bg-white text-black p-4 rounded-lg font-mono text-xs max-h-[40vh] overflow-y-auto border border-neutral-300 shadow-inner">
+          <div dangerouslySetInnerHTML={{ __html: htmlContent }} />
+        </div>
+
+        <div className="flex gap-2 pt-2">
+          <button
+            onClick={onClose}
+            className="w-1/3 bg-neutral-800 text-neutral-300 py-2.5 rounded-lg text-xs font-bold hover:bg-neutral-700 transition"
+          >
+            Fechar
+          </button>
+          <button
+            onClick={handlePrint}
+            className="w-2/3 bg-red-600 hover:bg-red-700 text-white py-2.5 rounded-lg text-xs font-bold transition flex items-center justify-center gap-2 shadow-lg shadow-red-950/50"
+          >
+            <Printer className="w-4 h-4" /> {connectedName && order ? `Imprimir via BLE` : 'Sistema Padrão / OS'}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};

@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <title>Me Gusta • MG</title>
+  <rect width="512" height="512" fill="#190e0d"/>
+  <g transform="rotate(-6 256 256)">
+    <path fill="#ffb624" d="M89 161C96 21 416 21 423 161Q424 171 413 171H99Q88 171 89 161Z"/>
+    <path fill="#fff2bb" d="M153 136q-8-9 12-21t18-1q4 9-12 19t-18 3M221 99q-1-10 18-11t18 8q-1 9-19 10t-17-7M312 109q4-10 23 0t14 18q-4 8-22 0t-15-18"/>
+    <path fill="#e83920" d="M92 355H420Q443 355 433 375Q429 383 416 383H307L274 405L243 383H92C69 383 69 355 92 355"/>
+    <path fill="#ffb624" d="M96 395H236L275 423L312 395H416Q407 452 334 452H178Q105 452 96 395"/>
+    <g transform="translate(44 0) skewX(-10)">
+      <path fill="#fff9e9" d="M62 339V187H121L158 252L195 187H254V339H202V266L158 332L114 266V339Z"/>
+      <path fill="#ffbf24" d="M448 232H343Q319 232 319 263Q319 296 343 296H391V281H355V249H445V339H338Q265 339 265 263Q265 187 341 187H448Z"/>
+    </g>
+  </g>
+</svg>

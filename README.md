@@ -1,0 +1,55 @@
+# Me Gusta Hamburgueria
+
+Use Node 24 e execute `npm ci`, `npm run lint` e `npm run build`.
+A pasta dist contém o site para hospedagem na raiz de um domínio HTTPS.
+
+- Clientes usam /cardapio/ e podem receber os parâmetros table ou track.
+- A equipe usa /painel/ e entra com sua conta.
+- No Android, abra o endereço desejado no Chrome e escolha Instalar aplicativo. No iPhone, abra no Safari e use Compartilhar → Adicionar à Tela de Início.
+- Os dois aplicativos precisam de internet. O aviso sem conexão aparece após o primeiro acesso online.
+
+## Antes de publicar
+
+As regras originais de firestore.rules permitem acesso público irrestrito. Não as implante. Valide a autenticação e as permissões no servidor, inclusive o acesso individual aos pedidos. A separação de URLs e a sessão no navegador não protegem o banco de dados. Use um ambiente de teste separado para validar pedidos e pagamentos.
+
+## Painel com Supabase
+
+Configure VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY (chave publicável) no ambiente de build. O aplicativo exige essas variáveis e não usa contas de demonstração. A função staff-access valida o token no Supabase Auth e exige megusta_role master antes de executar qualquer alteração. A chave administrativa fica apenas no servidor.
+
+No painel, entre com megusta e a senha da conta principal. Em Acessos, use Novo Usuário para criar um funcionário. O login aceita de 3 a 32 caracteres, começa com letra ou número e permite hífen e sublinhado. A senha exige no mínimo 10 caracteres e no máximo 72 bytes. A conta da equipe usa um identificador interno sem caixa postal. O administrador redefine senhas em Editar e deixa o campo vazio para manter a senha atual. Após uma mudança de função, entre novamente para atualizar a tela.
+
+## Impressão e via do cliente
+
+Use o botão Balcão no painel. O aceite altera apenas um pedido ainda Novo. O dispositivo que confirmou o aceite inicia a impressão. Conecte a impressora em Impressora. Sem impressão direta, confirme na janela do navegador. Em caso de falha, use a reimpressão da esteira. A via fica em Meus Pedidos no navegador de origem e é atualizada a cada cinco segundos com a tela ativa.
+
+Configure em Supabase → Edge Functions → Secrets, exclusivamente no servidor.
+
+O Pix estático usa chave, nome e cidade de settings.pix_config no Supabase. Confira o valor recebido antes de dar baixa.
+- WHATSAPP_ACCESS_TOKEN com permissão whatsapp_business_messaging e WHATSAPP_PHONE_NUMBER_ID do número da Meta.
+- WHATSAPP_TEMPLATE opcional. O padrão é megusta_pedido_aceito. Cadastre um modelo de utilidade pt_BR na Meta com cinco parâmetros posicionais no corpo, sem cabeçalho variável. Exemplo de texto abaixo.
+
+> Me Gusta • Pedido confirmado {{1}}. Itens e entrega {{2}}. Total {{3}}. Pagamento {{4}}. Pix Copia e Cola {{5}}. Obrigado pela preferência!
+
+A função order-copy usa o valor salvo, gera o Pix para pedidos Pix pendentes e envia a mensagem se houver autorização e telefone. Uma mensagem aceita pela Meta não comprova entrega. O recebimento é conferido manualmente na conta recebedora. A função registra uma tentativa por pedido. Se falhar, confira o provedor antes de qualquer reenvio manual. Antes de abrir a loja, valide um pedido controlado com a impressora, o banco e o WhatsApp reais.
+
+## Compatibilidade
+
+Abra /cardapio/ ou /painel/ por HTTPS em um navegador atualizado. É preciso ter internet e permitir o armazenamento local para acompanhar pedidos. No iPhone e iPad, abra cada endereço no Safari, toque em Compartilhar e escolha Adicionar à Tela de Início. No Android, Windows, macOS e Linux, use o menu de instalação do navegador quando disponível. O acesso pelo navegador funciona sem instalar.
+
+A impressão direta depende das permissões do aparelho, da impressora e do suporte do navegador a Bluetooth ou porta serial. Na ausência desses recursos, o sistema tenta a janela de impressão. Faça uma impressão de teste no dispositivo do balcão antes de abrir a loja.
+
+## Concorrência e recuperação
+
+O cardápio recebe eventos de catálogo e abertura pelo Supabase Realtime. A consulta de segurança ocorre a cada 30 a 38 segundos, com nova consulta ao retornar à aba. O servidor valida a abertura da loja e os preços ao receber o pedido. A aba de acompanhamento consulta pedidos ativos a cada 5 a 7 segundos. As consultas são suspensas em abas ocultas e usam intervalos progressivos após falha. Cada tela do balcão mostra inicialmente até 25 cartões por fila. O painel carrega o histórico em páginas de 500 registros e depois agrupa mudanças por ID.
+
+### Controle de pedidos no Balcão
+
+Administradores e atendentes podem ligar ou desligar os pedidos online. O banco confirma a mudança e bloqueia novos envios quando fechado. Pedidos anteriores continuam disponíveis. A migração 20261220120000_order_concurrency.sql adiciona menu_snapshot e IDs de 14 dígitos. Valide impressoras e relatórios com ambos os formatos.
+
+A proteção de reenvio no banco depende da migração e do mesmo identificador de tentativa. O formulário preserva o identificador enquanto permanecer montado e o conteúdo não mudar. Uma nova aba, recarga ou edição pode iniciar outra tentativa. Se o envio não for confirmado, confira o pedido antes de repetir. O fluxo de consolidação de mesa existente ainda faz gravações separadas.
+
+### Testes sem produção
+
+- Com PostgreSQL 17 em um cluster descartável vazio, porta 5432, socket privado em /tmp, wal_level=logical e max_connections de pelo menos 110, execute `node tests/load-local.cjs /tmp/diretorio-do-socket` com o pacote pg disponível. O teste cria papéis e dados sintéticos e simula funções do Auth. Nunca use o banco da loja.
+- Com Playwright para Python e Chromium instalados, sirva dist com `python -m http.server 4184 --bind 127.0.0.1 -d dist` e rode `python tests/menu-load.py`. Execute também `python tests/realtime.py` para validar o painel e o cardápio juntos. As respostas de rede são simuladas.
+- O limite operacional depende do plano, recursos do banco, latência, tamanho do histórico e dispositivos. Monitore conexões, erros 429 e 5xx, latência e atrasos do Realtime antes de ampliar o tráfego.

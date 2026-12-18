@@ -1,0 +1,10 @@
+{
+  "name": "Me Gusta Hambúrgueria",
+  "description": "Sistema Web Integrado de Delivery, Balcão, Mesas, Comandas, Caixa e Impressão para Me Gusta Hambúrgueria",
+  "requestFramePermissions": [
+    "bluetooth"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

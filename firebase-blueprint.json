@@ -1,0 +1,72 @@
+{
+  "entities": {
+    "orders": {
+      "title": "Orders",
+      "description": "Customer orders placed online, at the counter, or at tables.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "number", "description": "Numeric Order ID" },
+        "dateTime": { "type": "string", "description": "Formatted date and time string" },
+        "origin": { "type": "string", "description": "Order origin (Delivery, Retirada no Balcão, Mesa XX)" },
+        "clientName": { "type": "string", "description": "Name of the customer" },
+        "items": { "type": "array", "description": "List of ordered items" },
+        "total": { "type": "number", "description": "Total order amount" },
+        "status": { "type": "string", "description": "Status (Novo, Em Preparação, Pronto, Saiu para Entrega, Finalizado, Cancelado)" },
+        "paymentMethod": { "type": "string", "description": "Payment method" },
+        "deliveryDetails": { "type": "object", "description": "Delivery address and customer WhatsApp phone" },
+        "tableNumber": { "type": "string", "description": "Optional table number" },
+        "operator": { "type": "string", "description": "Operator identifier" },
+        "createdAt": { "type": "number", "description": "Timestamp in ms" }
+      },
+      "required": ["id", "dateTime", "origin", "clientName", "items", "total", "status"]
+    },
+    "tables": {
+      "title": "Tables",
+      "description": "Dine-in table states and items.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "number", "description": "Table ID" },
+        "number": { "type": "string", "description": "Table Number string" },
+        "status": { "type": "string", "description": "Status (free, occupied)" },
+        "clientName": { "type": "string", "description": "Customer name" },
+        "items": { "type": "array", "description": "Table items" },
+        "subComandas": { "type": "array", "description": "Individual sub-orders" }
+      },
+      "required": ["id", "number", "status"]
+    },
+    "products": {
+      "title": "Products",
+      "description": "Menu product items.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "number", "description": "Product ID" },
+        "name": { "type": "string", "description": "Product name" },
+        "category": { "type": "string", "description": "Product category" },
+        "description": { "type": "string", "description": "Product description" },
+        "price": { "type": "number", "description": "Product price" },
+        "image": { "type": "string", "description": "Image URL" },
+        "status": { "type": "string", "description": "Availability status" },
+        "highlight": { "type": "string", "description": "Highlight status" }
+      },
+      "required": ["id", "name", "category", "price"]
+    },
+    "categories": {
+      "title": "Categories",
+      "description": "Product categories.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "number", "description": "Category ID" },
+        "name": { "type": "string", "description": "Category name" }
+      },
+      "required": ["id", "name"]
+    },
+    "settings": {
+      "title": "Settings",
+      "description": "Global store settings like store status.",
+      "type": "object",
+      "properties": {
+        "isStoreOpen": { "type": "boolean", "description": "Store open/closed status" }
+      }
+    }
+  }
+}
