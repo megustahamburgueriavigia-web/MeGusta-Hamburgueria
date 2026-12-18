@@ -111,9 +111,10 @@ export const EntregadorDashboard: React.FC<EntregadorDashboardProps> = ({
     setTokenInputModal({ isOpen: true, order, input: '', error: '' });
   };
 
-  const handleConfirmDelivery = (e: React.FormEvent) => {
-    e.preventDefault();
-    const { order, input } = tokenInputModal;
+  const handleDeliveryCode = (input: string) => {
+    const { order } = tokenInputModal;
+    setTokenInputModal(prev=>({...prev,input,error:''}));
+    if (input.length !== 4) return;
     if (!order) return;
 
     if (input.trim() !== order.deliveryToken) {
@@ -691,22 +692,17 @@ export const EntregadorDashboard: React.FC<EntregadorDashboardProps> = ({
             </h3>
             <p className="text-xs text-neutral-300 text-center">
               Solicite o <strong className="text-amber-400">código de 4 dígitos</strong> ao cliente{' '}
-              <strong className="text-white">{tokenInputModal.order.clientName}</strong> para finalizar. Confirme somente após receber o pagamento.
+              <strong className="text-white">{tokenInputModal.order.clientName}</strong>. O código correto confirma automaticamente a entrega. O pagamento permanece separado.
             </p>
 
-            <form onSubmit={handleConfirmDelivery} className="space-y-4 pt-2">
+            <div className="space-y-4 pt-2">
               <div>
                 <input
                   type="text"
                   inputMode="numeric" maxLength={4}
                   value={tokenInputModal.input}
-                  onChange={(e) =>
-                    setTokenInputModal({
-                      ...tokenInputModal,
-                      input: e.target.value.replace(/\D/g, ''),
-                      error: '',
-                    })
-                  }
+                  autoComplete="off"
+                  onChange={e=>handleDeliveryCode(e.target.value.replace(/\D/g,''))}
                   className="w-full bg-neutral-950 border-2 border-neutral-800 rounded-xl px-4 py-4 text-center text-3xl font-mono text-white tracking-[0.5em] focus:outline-none focus:border-purple-500 transition-colors"
                   placeholder="0000"
                   autoFocus
@@ -722,19 +718,13 @@ export const EntregadorDashboard: React.FC<EntregadorDashboardProps> = ({
                 <button
                   type="button"
                   onClick={() => setTokenInputModal({ isOpen: false, order: null, input: '', error: '' })}
-                  className="w-1/3 bg-neutral-800 text-neutral-300 py-3 rounded-xl text-xs font-bold hover:bg-neutral-700 transition cursor-pointer"
+                  className="w-full bg-neutral-800 text-neutral-300 py-3 rounded-xl text-xs font-bold hover:bg-neutral-700 transition cursor-pointer"
                 >
                   Cancelar
                 </button>
-                <button
-                  type="submit"
-                  disabled={tokenInputModal.input.length !== 4}
-                  className="w-2/3 bg-purple-600 disabled:opacity-50 disabled:cursor-not-allowed hover:bg-purple-500 text-white py-3 rounded-xl text-xs font-black uppercase transition flex items-center justify-center gap-2 cursor-pointer"
-                >
-                  <CheckCircle2 className="w-4 h-4" /> Confirmar
-                </button>
+
               </div>
-            </form>
+            </div>
           </div>
         </div>
       )}
