@@ -1,6 +1,9 @@
 package br.com.megusta.vigia.painel;
 
 import android.app.Activity;
+import android.print.*;
+import java.io.*;
+import java.util.Collections;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.net.Uri;
@@ -11,7 +14,7 @@ import android.widget.*;
 
 @SuppressWarnings("deprecation")
 public final class Painel extends Activity {
-    private static final String HOST = "megusta-vigia.patientpond4.chatgpt.site";
+    private static final String HOST = "appassets.androidplatform.net";
     private static final String PANEL = "https://" + HOST + "/painel/";
     private WebView panel;
     private ValueCallback<Uri[]> picker;
@@ -43,14 +46,35 @@ public final class Painel extends Activity {
           }
         });
         panel.setWebViewClient(new WebViewClient() {
+            @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest req) {
+                Uri uri = req.getUrl();
+                if (!HOST.equals(uri.getHost())) return null;
+                String path = uri.getPath();
+                if ("/painel/".equals(path) || "/painel".equals(path)) path = "/painel/index.html";
+                try {
+                    if (!"https".equals(uri.getScheme()) || path.contains("..") ||
+                        !path.matches("/[a-zA-Z0-9_./-]+")) throw new IOException();
+                    String type = path.endsWith(".js") ? "text/javascript" :
+                        path.endsWith(".css") ? "text/css" :
+                        path.endsWith(".png") ? "image/png" :
+                        path.endsWith(".webmanifest") ? "application/manifest+json" : "text/html";
+                    return new WebResourceResponse(type, "UTF-8", 200, "OK",
+                        Collections.singletonMap("Cache-Control","no-store"),
+                        getAssets().open(path.substring(1)));
+                } catch (IOException ex) {
+                    return new WebResourceResponse("text/plain","UTF-8",404,"Missing",
+                        Collections.emptyMap(),new ByteArrayInputStream(new byte[0]));
+                }
+            }
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest req) {
                 if (!req.isForMainFrame()) return false;
                 Uri uri = req.getUrl();
                 boolean secure = "https".equals(uri.getScheme());
                 if (secure && HOST.equals(uri.getAuthority()) &&
-                    ("/painel/".equals(uri.getPath()) || "/painel".equals(uri.getPath()))) return false;
+                    ("/painel/".equals(uri.getPath()) || "/privacidade.html".equals(uri.getPath()) || "/painel".equals(uri.getPath()))) return false;
                 // Never pass the panel or user-supplied arbitrary intents to another app.
-                if ((secure && ("wa.me".equals(uri.getAuthority()) ||
+                if ((secure && ("megusta-vigia.patientpond4.chatgpt.site".equals(uri.getAuthority()) ||
+                        "wa.me".equals(uri.getAuthority()) ||
                         "api.whatsapp.com".equals(uri.getAuthority()) ||
                         "maps.google.com".equals(uri.getAuthority()) ||
                         ("www.google.com".equals(uri.getAuthority()) && uri.getPath().startsWith("/maps"))))
@@ -72,6 +96,31 @@ public final class Painel extends Activity {
             }
         });
         panel.setWebChromeClient(new WebChromeClient() {
+            @Override public boolean onJsPrompt(WebView view, String url, String message,
+                    String html, JsPromptResult result) {
+                if (!"megusta-print-v1".equals(message)) return false;
+                if (!PANEL.equals(url) || html == null || html.length() > 500000 || receipt != null) {
+                    result.cancel();
+                    return true;
+                }
+                final PrintManager manager = (PrintManager)getSystemService(PRINT_SERVICE);
+                if (manager == null) { result.cancel(); return true; }
+                receipt = new WebView(Painel.this);
+                receipt.getSettings().setBlockNetworkLoads(true);
+                receipt.getSettings().setAllowFileAccess(false);
+                receipt.getSettings().setAllowContentAccess(false);
+                receipt.setWebViewClient(new WebViewClient() {
+                    @Override public boolean shouldOverrideUrlLoading(WebView w, WebResourceRequest r) { return true; }
+                    @Override public void onPageFinished(WebView w, String u) {
+                        if (isFinishing() || w != receipt || printing) return;
+                        printing = true;
+                        manager.print("Me Gusta", w.createPrintDocumentAdapter("Comanda"), null);
+                    }
+                });
+                receipt.loadDataWithBaseURL(null,html,"text/html","UTF-8",null);
+                result.confirm("ok");
+                return true;
+            }
             @Override public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback,
                                                        FileChooserParams params) {
                 if (picker != null) picker.onReceiveValue(null);
@@ -102,8 +151,20 @@ public final class Painel extends Activity {
         else moveTaskToBack(true);
     }
 
+    private WebView receipt;
+    private boolean printing;
+    @Override protected void onResume() {
+        super.onResume();
+        if (printing && receipt != null) {
+            receipt.destroy();
+            receipt = null;
+            printing = false;
+        }
+    }
+
     @Override protected void onDestroy() {
         if (picker != null) picker.onReceiveValue(null);
+        if (receipt != null) receipt.destroy();
         panel.destroy();
         super.onDestroy();
     }

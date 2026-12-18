@@ -390,6 +390,10 @@ export async function executePrint(htmlContent: string): Promise<void> {
     </html>
   `;
 
+  if (window.location.hostname === 'appassets.androidplatform.net') {
+    if (window.prompt('megusta-print-v1', fullHtml) !== 'ok') throw Error('Impressão indisponível')
+    return
+  }
   // 1. Primary Method: Hidden Print IFrame
   try {
     let iframe = document.getElementById('print-receipt-iframe') as HTMLIFrameElement | null;

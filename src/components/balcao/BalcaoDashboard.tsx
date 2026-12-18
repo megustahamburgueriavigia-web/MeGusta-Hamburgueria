@@ -1,3 +1,4 @@
+import {publicOrigin} from '../../lib/publicOrigin'
 import {supabase} from '../../lib/supabase'
 import {tableBalance, tableLedger} from '../../lib/tableOrders'
 import {acceptOrder} from '../../lib/orderAcceptance';
@@ -299,7 +300,7 @@ export const BalcaoDashboard: React.FC<BalcaoDashboardProps> = ({
       }
     }
     
-    const trackUrl = `${window.location.origin}/cardapio/?track=${order.id}`;
+    const trackUrl = `${publicOrigin}/cardapio/?track=${order.id}`;
     if (!message.includes('Acompanhe seu pedido')) {
       message += `\n\n📍 *Acompanhe seu pedido em tempo real:* \n${trackUrl}`;
     }

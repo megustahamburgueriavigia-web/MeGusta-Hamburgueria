@@ -36,7 +36,7 @@
     }
   })
   window.addEventListener('appinstalled', () => { button.hidden = true })
-  if ('serviceWorker' in navigator) {
+  if (location.hostname !== 'appassets.androidplatform.net' && 'serviceWorker' in navigator) {
     navigator.serviceWorker.register('/sw.js', {scope: url.pathname}).catch(console.warn)
   }
 })()

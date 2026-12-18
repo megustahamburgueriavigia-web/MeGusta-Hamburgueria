@@ -1,3 +1,4 @@
+import {publicOrigin} from '../../lib/publicOrigin'
 import { TableCodes } from './TableCodes';
 import React, { useState, useEffect, useMemo } from 'react';
 import { Category, Order, PaymentMethod, Product, Table, PixConfig, Entregador } from '../../types';
@@ -109,7 +110,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [copiedLinkType, setCopiedLinkType] = useState<'menu' | 'panel' | null>(null);
 
   const handleCopyAccessLink = async (type: 'menu' | 'panel') => {
-    const base = window.location.origin;
+    const base = publicOrigin;
     const url = type === 'menu' ? `${base}/cardapio/` : `${base}/painel/`;
     try { await navigator.clipboard.writeText(url); }
     catch { window.prompt('Copie o link', url); return; }
@@ -1694,7 +1695,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       Cardápio Público (Clientes)
                     </span>
                     <span className="text-[11px] font-mono text-neutral-300 truncate block">
-                      {typeof window !== 'undefined' ? `${window.location.origin}/cardapio/` : '/cardapio/'}
+                      {typeof window !== 'undefined' ? `${publicOrigin}/cardapio/` : '/cardapio/'}
                     </span>
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0">
@@ -1724,7 +1725,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       Painel de Gestão & Login (Equipe)
                     </span>
                     <span className="text-[11px] font-mono text-neutral-300 truncate block">
-                      {typeof window !== 'undefined' ? `${window.location.origin}/painel/` : '/painel/'}
+                      {typeof window !== 'undefined' ? `${publicOrigin}/painel/` : '/painel/'}
                     </span>
                   </div>
                   <button

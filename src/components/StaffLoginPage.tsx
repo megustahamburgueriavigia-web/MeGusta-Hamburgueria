@@ -1,3 +1,4 @@
+import {publicOrigin} from '../lib/publicOrigin'
 import { supabase } from '../lib/supabase';
 import React, { useState } from 'react';
 import { SystemUser, User } from '../types';
@@ -164,12 +165,7 @@ export const StaffLoginPage: React.FC<StaffLoginPageProps> = ({
               Admin • Balcão • Entregas
             </span>
             <a
-              href="/"
-              onClick={(e) => {
-                e.preventDefault();
-                window.history.pushState({}, '', '/');
-                window.dispatchEvent(new PopStateEvent('popstate'));
-              }}
+              href={publicOrigin+'/cardapio/'}
               className="inline-flex items-center gap-1 font-bold text-neutral-400 hover:text-white transition"
             >
               Cardápio <ExternalLink className="w-3 h-3" />
@@ -177,6 +173,7 @@ export const StaffLoginPage: React.FC<StaffLoginPageProps> = ({
           </div>
         </div>
 
+        <a href="/privacidade.html" className="block text-center text-xs text-neutral-400 underline">Política de privacidade</a>
         <p className="text-center text-[10px] font-bold text-neutral-600 tracking-wider">
           Cardoso'sSystem® • Área Administrativa Separada
         </p>

@@ -1,8 +1,9 @@
+import {publicOrigin} from '../../lib/publicOrigin'
 import React, { useRef, useState } from 'react'
 import { QRCodeCanvas } from 'qrcode.react'
 import type { Table } from '../../types'
 
-const menu = new URL('/cardapio/', window.location.origin)
+const menu = new URL('/cardapio/', publicOrigin)
 const preview = /(^|\.)preview\.chatgpt\.site$|^localhost$|^127\./.test(menu.hostname)
 const action = 'rounded-xl px-4 py-3 bg-amber-400 text-black font-bold disabled:opacity-50'
 
