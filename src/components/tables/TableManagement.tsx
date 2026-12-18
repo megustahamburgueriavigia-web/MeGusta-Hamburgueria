@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { Category, Order, OrderItem, PaymentMethod, Product, Table, PixConfig } from '../../types';
-import { QRCodeSVG } from 'qrcode.react';
 import {
   Armchair,
   Plus,
@@ -14,7 +13,6 @@ import {
   XCircle,
   AlertTriangle,
   ShoppingBag,
-  QrCode,
   Store,
 } from 'lucide-react';
 import {
@@ -75,7 +73,6 @@ export const TableManagement: React.FC<TableManagementProps> = ({
   const [printOrderObj, setPrintOrderObj] = useState<Order | undefined>(undefined);
   const [printTitle, setPrintTitle] = useState('');
 
-  const [qrCodeModal, setQrCodeModal] = useState<{ isOpen: boolean; table: Table | null }>({ isOpen: false, table: null });
 
   // Sync selectedTable whenever tables or orders change
   useEffect(() => {
@@ -646,16 +643,6 @@ export const TableManagement: React.FC<TableManagementProps> = ({
                   </div>
                 )}
                 
-                <button
-                  type="button"
-                  onClick={(e) => { e.stopPropagation(); setQrCodeModal({ isOpen: true, table }); }}
-                  className="mt-1 w-max self-start px-2 py-1 rounded-lg border border-current text-current hover:opacity-70 transition flex items-center gap-1.5"
-                  title="Exibir QR Code para Cardápio"
-                >
-                  <QrCode className="w-3.5 h-3.5" />
-                  <span className="text-[9px] font-black uppercase">QR Code</span>
-                </button>
-
                 <div className="text-[10px] font-bold leading-tight uppercase">
                   {isOccupied ? (
                     <>
@@ -1123,39 +1110,6 @@ export const TableManagement: React.FC<TableManagementProps> = ({
                 Deletar
               </button>
             </div>
-          </div>
-        </div>
-      )}
-
-      {/* QR Code Modal */}
-      {qrCodeModal.isOpen && qrCodeModal.table && (
-        <div className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 z-50">
-          <div className="bg-neutral-900 border border-neutral-800 w-full max-w-sm rounded-2xl p-6 shadow-2xl flex flex-col items-center">
-            <h3 className="text-xl font-black italic uppercase tracking-tight text-white mb-2">
-              Mesa {qrCodeModal.table.number}
-            </h3>
-            <p className="text-xs text-neutral-400 mb-6 text-center">
-              Escaneie o QR Code abaixo para abrir o cardápio digital vinculado a esta mesa.
-            </p>
-            
-            <div className="bg-white p-4 rounded-xl mb-6 shadow-xl">
-              <QRCodeSVG
-                value={`${window.location.origin}/cardapio/?table=${qrCodeModal.table.number}`}
-                size={200}
-                bgColor={"#ffffff"}
-                fgColor={"#000000"}
-                level={"H"}
-                includeMargin={false}
-              />
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setQrCodeModal({ isOpen: false, table: null })}
-              className="w-full bg-neutral-800 text-white py-3 rounded-xl font-bold hover:bg-neutral-700 transition"
-            >
-              Fechar
-            </button>
           </div>
         </div>
       )}

@@ -1,3 +1,4 @@
+import { TableCodes } from './TableCodes';
 import React, { useState, useEffect, useMemo } from 'react';
 import { Category, Order, PaymentMethod, Product, Table, PixConfig, Entregador } from '../../types';
 import {
@@ -96,7 +97,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   onUpdateCaixa,
 }) => {
   const [activeTab, setActiveTab] = useState<
-    'dashboard' | 'products' | 'categories' | 'entregadores' | 'fita' | 'acerto' | 'entregasReport' | 'settings' | 'users' | 'caixa'
+    'dashboard' | 'products' | 'categories' | 'entregadores' | 'fita' | 'acerto' | 'entregasReport' | 'settings' | 'users' | 'caixa' | 'qr'
   >(() => {
     return (localStorage.getItem('adminActiveTab') as any) || 'dashboard';
   });
@@ -599,6 +600,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       activeBg: 'bg-gradient-to-br from-emerald-600 to-emerald-700 text-white border-emerald-400 shadow-[0_0_20px_rgba(16,185,129,0.5)] ring-2 ring-emerald-400/50',
     },
     {
+      id: 'qr' as const, label: 'QR Codes', sublabel: 'Mesas', icon: '▦',
+      activeBg: 'bg-amber-400 text-black border-amber-300',
+    },
+    {
       id: 'users' as const,
       label: 'Acessos',
       sublabel: 'Senhas',
@@ -719,6 +724,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         </div>
       </div>
 
+      {activeTab === 'qr' && currentUser?.role === 'master' && <TableCodes tables={tables} />}
             {/* TAB: USERS */}
       {activeTab === 'caixa' && (
         <CaixaAdminPanel 
