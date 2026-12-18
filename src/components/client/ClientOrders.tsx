@@ -71,7 +71,14 @@ export const ClientOrders: React.FC<ClientOrdersProps> = ({
         return safeOrderIds.includes(o.id) || o.clientDeviceToken === deviceToken;
       });
 
-      setMyOrders(exclusivelyMyOrders.filter(o=>o.status!=='Arquivado'));
+      const open = exclusivelyMyOrders.filter(o=>!['Finalizado','Cancelado','Arquivado'].includes(o.status))
+      for (const order of exclusivelyMyOrders) {
+        if (open.includes(order)) continue
+        onRemoveTrackedOrderId?.(order.id)
+        setCancelingOrder(prev=>prev?.id===order.id ? null : prev)
+      }
+      setMyOrders(open)
+      if (!open.length && exclusivelyMyOrders.length) onGoToMenu?.()
       setLoading(false);
     });
 
@@ -84,6 +91,9 @@ export const ClientOrders: React.FC<ClientOrdersProps> = ({
     try {
       const {data,error}=await supabase!.rpc('cancel_pending',{order_number:cancelingOrder.id,device:deviceToken});
       if(error || !data) throw Error();
+      onRemoveTrackedOrderId?.(cancelingOrder.id)
+      setMyOrders(prev=>prev.filter(o=>o.id!==cancelingOrder.id))
+      if(myOrders.length===1) onGoToMenu?.()
       setCancelingOrder(null);
     } catch {
       alert('Erro ao cancelar pedido. Tente novamente ou contate o suporte no WhatsApp.');
@@ -101,7 +111,7 @@ export const ClientOrders: React.FC<ClientOrdersProps> = ({
 
     try {
       const foundOrder = await findClientOrderByPhoneOrCode(searchCode.trim(), deviceToken);
-      if (foundOrder && foundOrder.id > 3) {
+      if (foundOrder && foundOrder.id > 3 && !['Finalizado','Cancelado','Arquivado'].includes(foundOrder.status)) {
         saveMyOrderId(foundOrder.id);
         if (onAddTrackedOrderId) {
           onAddTrackedOrderId(foundOrder.id);
@@ -513,7 +523,7 @@ export const ClientOrders: React.FC<ClientOrdersProps> = ({
                       <MessageSquare className="w-4 h-4 text-emerald-400" /> Falar com Atendimento
                     </a>
 
-                    {order.status === 'Novo' && (
+                    {['Novo','Em Preparação','Pronto'].includes(order.status) && (
                       <button
                         type="button"
                         onClick={() => setCancelingOrder(order)}
@@ -567,7 +577,7 @@ export const ClientOrders: React.FC<ClientOrdersProps> = ({
               Cancelar Pedido #{padOrderId(cancelingOrder.id)}?
             </h3>
             <p className="text-xs text-neutral-400 leading-relaxed">
-              Tem certeza que deseja solicitar o cancelamento deste pedido? Esta ação notificará o balcão da hamburgueria imediatamente.
+              Cancelar este pedido agora? Se já pagou, combine o estorno com o balcão. Esta ação notificará o balcão da hamburgueria imediatamente.
             </p>
             <div className="flex gap-3 pt-3">
               <button

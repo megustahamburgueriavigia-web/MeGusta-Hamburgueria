@@ -71,3 +71,9 @@ Sem rede, o registro fica pendente neste aparelho. O aplicativo tenta novamente 
 
 Enquanto confirm_delivery estiver ausente, o aplicativo usa a política vigente de atualização atribuída, com filtros de pedido, entregador, status e token. A migração opcional 20261223120000_delivery_confirmation.sql substitui essa política pela função de confirmação. Atualize os aparelhos antes de ativá-la. Execute tests/delivery-local.cjs em cluster descartável vazio e python tests/delivery-ui.py na versão compilada servida em 127.0.0.1:4184.
 No aceite de Delivery, o aplicativo calcula o código com o identificador do pedido e o segredo do aparelho comprador. O acompanhamento do cliente usa o mesmo cálculo quando o banco omite o código. Pedidos manuais recebem código aleatório. A via do WhatsApp depende de consentimento, configuração e modelo aprovado. Sem a migração opcional a exigência do código fica no aplicativo e pode ser contornada por acesso direto autorizado à API.
+
+## Entregas e sessão na versão 2.1
+
+Aplique supabase/optional/20261224120000_delivery_payment.sql depois de 20261223120000_delivery_confirmation.sql. A confirmação pelo token registra pagamento e entrega na mesma transação. Confira o crédito ou receba antes de digitar o código. A baixa é operacional e não consulta o banco recebedor. O balcão pode marcar um Pix já recebido. O entregador vê a cobrança existente ou um QR Pix estático com chave da loja e total preenchido. Sem rede, confira com a loja se o cliente já pagou.
+
+O cliente pode cancelar no aparelho de origem até o despacho ou a conclusão. O balcão também pode cancelar em trânsito. Estornos são manuais. Pedidos encerrados saem da tela do cliente. Recarregar a mesma aba mantém a sessão válida. Em aparelho compartilhado, use Sair.

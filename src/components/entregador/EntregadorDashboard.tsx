@@ -1,7 +1,9 @@
 import {useDeliveryQueue} from '../../lib/useDeliveryQueue'
 import React, { useState, useEffect, useMemo } from 'react';
 import { WifiOff } from 'lucide-react';
-import { Order, User } from '../../types';
+import {QRCodeSVG} from 'qrcode.react'
+import {orderPix} from '../../lib/orderPix'
+import { Order, User, PixConfig } from '../../types';
 import {
   MapPin,
   Phone,
@@ -23,14 +25,27 @@ import { formatCurrency, padOrderId } from '../../lib/printer';
 interface EntregadorDashboardProps {
   user: User;
   orders: Order[];
+  pixConfig?: PixConfig|null;
 
 }
 
 export const EntregadorDashboard: React.FC<EntregadorDashboardProps> = ({
   user,
   orders,
+  pixConfig,
 
 }) => {
+  function renderPayment(order:Order) {
+    if (order.paid) return <strong className="block text-emerald-300">Pago · Não cobrar novamente</strong>
+    if (order.paymentMethod!=='PIX') return null
+    const code=orderPix(order,pixConfig)
+    return <div className="mt-3 flex flex-col items-center gap-2 text-center text-sm">
+      <strong>Cobrar {formatCurrency(order.total)} via Pix</strong>
+      {code ? <QRCodeSVG value={code} size={208} marginSize={4} level="M" title="Pix do pedido" className="max-w-full h-auto"/> :
+        <p>QR Code indisponível. Consulte o balcão antes de cobrar.</p>}
+      <span>Confirme o crédito com o balcão antes de inserir o token.</span>
+    </div>
+  }
   const queue=useDeliveryQueue(user.id)
   const [activeTab, setActiveTab] = useState<'pendentes' | 'concluidas'>('pendentes');
   const [searchCompleted, setSearchCompleted] = useState('');
@@ -397,6 +412,7 @@ export const EntregadorDashboard: React.FC<EntregadorDashboardProps> = ({
                             </span>
                             <span className="font-black text-sm">{order.paymentMethod}</span>
                           </div>
+                          {renderPayment(order)}
                           {order.paymentMethod === 'Dinheiro' && order.changeGiven && order.changeGiven > 0 ? (
                             <div className="mt-2 pt-2 border-t border-current/20 flex justify-between items-center">
                               <span className="font-bold text-xs uppercase">
@@ -692,7 +708,7 @@ export const EntregadorDashboard: React.FC<EntregadorDashboardProps> = ({
             </h3>
             <p className="text-xs text-neutral-300 text-center">
               Solicite o <strong className="text-amber-400">código de 4 dígitos</strong> ao cliente{' '}
-              <strong className="text-white">{tokenInputModal.order.clientName}</strong>. O código correto confirma automaticamente a entrega. O pagamento permanece separado.
+              <strong className="text-white">{tokenInputModal.order.clientName}</strong>. Confira o recebimento antes de digitar. O código correto registra a entrega e marca o pedido como pago.
             </p>
 
             <div className="space-y-4 pt-2">

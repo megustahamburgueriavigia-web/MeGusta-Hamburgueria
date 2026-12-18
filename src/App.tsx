@@ -1,4 +1,5 @@
 import {randomDeliveryToken} from './lib/deliveryToken'
+import {orderPix} from './lib/orderPix'
 import {startRoute,clearRoute,lastRoute,saveRoute} from './lib/courierSession';
 import { watchMenu } from './lib/supabaseServices';
 import { supabase } from './lib/supabase';
@@ -161,7 +162,7 @@ export default function App() {
     if (!currentUser) return;
 
     const unsubscribeOrders = !isStaffRoute ? () => {} : subscribeOrders((firebaseOrders) => {
-      if(currentUser.role==='entregador') saveRoute(currentUser.id,firebaseOrders)
+
       setOrders(firebaseOrders);
       if (!supabase) saveOrders(firebaseOrders);
 
@@ -224,7 +225,11 @@ export default function App() {
       prevOrderStatusesRef.current = currentStatuses;
     }, setOrdersLive);
 
-    if(currentUser.role==='entregador') return unsubscribeOrders;
+    const unsubscribePixConfig = subscribePixConfig(setPixConfig)
+    if(currentUser.role==='entregador') return () => {
+      unsubscribeOrders()
+      unsubscribePixConfig()
+    }
     const unsubscribeTables = !isStaffRoute ? () => {} : subscribeTables((firebaseTables) => {
       setTables(firebaseTables);
       if (!supabase) saveTables(firebaseTables);
@@ -264,10 +269,6 @@ export default function App() {
       setIsStoreOpen(isOpen);
       setStoreReady(true);
       if (!supabase) saveStoreOpen(isOpen);
-    });
-
-    const unsubscribePixConfig = !isStaffRoute ? () => {} : subscribePixConfig((config) => {
-      setPixConfig(config);
     });
 
     const unsubscribeSystemUsers = isStaffRoute ? subscribeSystemUsers((data) => {
@@ -333,6 +334,45 @@ export default function App() {
 
 
   // Auth Callbacks
+  const [restoring,setRestoring] = useState(isStaffRoute && !route)
+  useEffect(() => {
+    const db = supabase
+    if (!isStaffRoute || !db) return
+    let active = true
+    const {data:{subscription}} = db.auth.onAuthStateChange(event => {
+      if (event === 'SIGNED_OUT' && active) {
+        clearRoute()
+        setCurrentUser(null)
+        setOrders([])
+      }
+    })
+    async function restore() {
+      const {data:{session}} = await db!.auth.getSession()
+      if (!active || !session) return
+      const {data:{user}} = await db!.auth.getUser()
+      if (!active || !user) return
+      let profile: User | null = null
+      if (user.app_metadata.megusta_role==='master') {
+        profile={id:user.id,name:'Me Gusta',username:'megusta',role:'master'}
+      } else if (user.app_metadata.megusta_staff) {
+        const {data} = await db!.from('app_users').select('id,name,username,phone,role').eq('id',user.id).maybeSingle()
+        if (data && ['balcao','entregador'].includes(data.role)) profile=data
+      }
+      if(active && profile){
+        setCurrentUser(profile)
+        setCurrentView(getDefaultViewForUser(profile))
+      }
+    }
+    if (!route) void restore().catch(()=>{}).finally(()=>{if(active) setRestoring(false)})
+    return ()=>{active=false;subscription.unsubscribe()}
+  },[isStaffRoute,route])
+
+  useEffect(()=>{
+    if(currentUser?.role==='entregador') {
+      saveRoute(currentUser.id,orders.map(o=>({...o,pixPayload:orderPix(o,pixConfig)||undefined})))
+    }
+  },[currentUser,orders,pixConfig])
+
   const handleLoginSuccess = (user: User) => {
     startRoute(user);
     setCurrentUser(user);
@@ -377,14 +417,12 @@ export default function App() {
     const orderToUpdate = orders.find(o => o.id === orderId);
     if (!orderToUpdate) return;
 
-    const updatedOrder = { ...orderToUpdate, status: nextStatus };
-
-    setOrders((prev) =>
-      prev.map((o) => (o.id === orderId ? updatedOrder : o))
-    );
-
-    // Sound chime for 'Pronto' is handled globally by the snapshot listener for specific roles
-    saveOrderToDb(updatedOrder);
+    // Change only status. Another device may have just collected or cancelled.
+    void supabase!.from('orders').update({status:nextStatus,updated_at:new Date().toISOString()})
+      .eq('id',orderId).eq('status',orderToUpdate.status).select('id').maybeSingle().then(({data,error})=>{
+        window.dispatchEvent(new Event('mg:delivery-sync'))
+        if(error || !data) alert('Alteração não confirmada. Confira o pedido atualizado.')
+      })
   };
 
   const handleUpdateOrdersList = (changed: Order | Order[]) => {
@@ -499,26 +537,18 @@ export default function App() {
     deleteEntregadorFromDb(entregadorId);
   };
 
-  const handleDeleteOrder = (orderId: number, reason?: string) => {
-    const cancelReason = reason || 'Cancelado no painel';
-    let targetOrder: Order | undefined;
-    const updated = orders.map((o) => {
-      if (o.id === orderId) {
-        targetOrder = {
-          ...o,
-          status: 'Cancelado' as const,
-          obs: o.obs ? `[CANCELADO]: ${cancelReason} | ${o.obs}` : `[CANCELADO]: ${cancelReason}`,
-        };
-        return targetOrder;
-      }
-      return o;
-    });
-    setOrders(updated);
-    if (targetOrder) {
-      saveOrderToDb(targetOrder);
-    } else {
-      saveAllOrdersToDb(updated);
-    }
+  const handleDeleteOrder = async (orderId: number, reason?: string) => {
+    const order = orders.find(o => o.id === orderId)
+    if (!order || !supabase || ['Cancelado','Arquivado','Finalizado'].includes(order.status))
+      return alert('Pedido encerrado ou indisponível.')
+    const obs = '[CANCELADO] ' + (reason || 'Cancelado no painel') + (order.obs ? ' | ' + order.obs : '')
+    const {data,error} = await supabase.from('orders')
+      .update({status:'Cancelado',obs,updated_at:new Date().toISOString()})
+      .eq('id',order.id).eq('status',order.status).eq('paid',!!order.paid).select('id').maybeSingle()
+    window.dispatchEvent(new Event('mg:delivery-sync'))
+    if(error || !data) return alert('Cancelamento não confirmado. Atualize e confira o pedido.')
+    setOrders(prev=>prev.map(o=>o.id===order.id ? {...o,status:'Cancelado',obs} : o))
+    if(order.paid) alert('Pedido cancelado. Confira o estorno manual com o cliente.')
   };
 
   const handleUpdateCaixa = async (updatedCaixa: import('./types').CaixaRecord) => {
@@ -540,6 +570,7 @@ export default function App() {
   };
 
   // Rota separada de Login & Gestão (/painel, /admin, /login)
+  if (restoring) return <p role="status">Restaurando acesso…</p>
   if (isStaffRoute && !currentUser) {
     return (
       <StaffLoginPage
@@ -680,6 +711,7 @@ export default function App() {
           currentUser &&
           currentUser.role === 'entregador' && (
             <EntregadorDashboard
+              pixConfig={pixConfig}
               user={currentUser}
               orders={orders}
             />

@@ -422,6 +422,24 @@ export const BalcaoDashboard: React.FC<BalcaoDashboardProps> = ({
   };
 
 
+  function orderActions(order: Order) {
+    if (!['Em Preparação','Pronto','Saiu para Entrega'].includes(order.status)) return null
+    return <div className="flex flex-wrap gap-2 text-xs font-bold" onClick={event=>event.stopPropagation()}>
+      {order.paymentMethod==='PIX' && !order.origin.startsWith('Mesa ') && (order.paid ?
+        <span className="p-2 text-emerald-400">Pix pago</span> :
+        <button type="button" className="rounded-lg bg-emerald-900 text-white p-3" onClick={async()=>{
+          if(!confirm('Confirma o crédito de '+formatCurrency(order.total)+' na conta da loja?')) return
+          const {data,error}=await supabase!.from('orders').update({paid:true,updated_at:new Date().toISOString()})
+            .eq('id',order.id).eq('payment_method','PIX').eq('total',order.total).eq('paid',false)
+            .eq('status',order.status).eq('is_refunded',false).select('id').maybeSingle()
+          window.dispatchEvent(new Event('mg:delivery-sync'))
+          if(error || !data) alert('Pagamento não confirmado. Confira o pedido atualizado.')
+        }}>Marcar Pix como pago</button>)}
+      {onDeleteOrder && <button type="button" className="rounded-lg bg-red-950 text-red-200 p-3"
+        onClick={()=>handleDeleteOrderClick(order)}>Cancelar pedido</button>}
+    </div>
+  }
+
   const confirmAcceptOrder = (order: Order, isPaid: boolean) => {
     setAcceptModalOpen({isOpen:false,order:null});
     void acceptOrder(order,isPaid);
@@ -870,7 +888,7 @@ export const BalcaoDashboard: React.FC<BalcaoDashboardProps> = ({
                             type="button"
                             onClick={() => handleDeleteOrderClick(order)}
                             className="bg-neutral-800 hover:bg-red-950 text-neutral-400 hover:text-red-400 p-2.5 rounded-xl text-xs transition border border-transparent hover:border-red-900 cursor-pointer shrink-0"
-                            title="Cancelar / Excluir Pedido"
+                            title="Cancelar Pedido"
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>
@@ -952,6 +970,7 @@ export const BalcaoDashboard: React.FC<BalcaoDashboardProps> = ({
                       onClick={() => toggleExpandOrder(order.id)}
                       className="bg-[#141414] border border-sky-500/50 hover:border-sky-400 p-3.5 rounded-2xl space-y-2.5 transition shadow-lg cursor-pointer relative group"
                     >
+                      {orderActions(order)}
                       {/* 1. NÚMERO DE ORDEM (ORDEM DE CHEGADA) & TOTAL */}
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-1.5 flex-wrap">
@@ -1147,6 +1166,7 @@ export const BalcaoDashboard: React.FC<BalcaoDashboardProps> = ({
                       onClick={() => toggleExpandOrder(order.id)}
                       className="bg-[#141414] border border-purple-500/50 hover:border-purple-400 p-3.5 rounded-2xl space-y-2.5 transition shadow-lg cursor-pointer relative group"
                     >
+                      {orderActions(order)}
                       {/* 1. NÚMERO DE ORDEM (ORDEM DE CHEGADA) & TOTAL */}
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-1.5 flex-wrap">
@@ -1396,6 +1416,7 @@ export const BalcaoDashboard: React.FC<BalcaoDashboardProps> = ({
                       onClick={() => toggleExpandOrder(order.id)}
                       className="bg-neutral-950 border border-neutral-800 p-3 rounded-2xl space-y-2 opacity-90 hover:opacity-100 transition shadow cursor-pointer group"
                     >
+                      {orderActions(order)}
                       {/* 1. NÚMERO DE ORDEM (ORDEM DE CHEGADA) & TOTAL */}
                       <div className="flex justify-between items-start">
                         <div className="flex items-center gap-1.5 flex-wrap">
@@ -1673,7 +1694,7 @@ export const BalcaoDashboard: React.FC<BalcaoDashboardProps> = ({
                   }}
                   className="bg-red-950/60 hover:bg-red-900 text-red-400 border border-red-800/60 px-3 py-2.5 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5"
                   title="Excluir Pedido">
-                      <Trash2 className="w-4 h-4" /> Excluir
+                      <Trash2 className="w-4 h-4" /> Cancelar pedido
                 </button>
               )}
             </div>
@@ -1722,7 +1743,7 @@ export const BalcaoDashboard: React.FC<BalcaoDashboardProps> = ({
           <div className="bg-neutral-900 border border-neutral-800 w-full max-w-md rounded-2xl p-6 shadow-2xl space-y-4">
             <div className="flex items-center justify-between border-b border-neutral-800 pb-3">
               <h3 className="text-sm font-black uppercase text-red-500 flex items-center gap-2">
-                <Trash2 className="w-5 h-5" /> Cancelar / Excluir Pedido #{padOrderId(cancelOrderModal.order.id)}
+                <Trash2 className="w-5 h-5" /> Cancelar Pedido #{padOrderId(cancelOrderModal.order.id)}
               </h3>
               <button
                 onClick={() => setCancelOrderModal({ isOpen: false, order: null, reason: '' })}

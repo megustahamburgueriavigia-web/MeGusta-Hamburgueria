@@ -609,7 +609,7 @@ export const ClientMenu: React.FC<ClientMenuProps> = ({
         </div>
       )}
 
-      {activeTab === 'orders' ? (
+      <div hidden={activeTab !== 'orders'}>
         <ClientOrders
           myOrderIds={myOrderIds}
           onGoToMenu={() => setActiveTab('menu')}
@@ -617,10 +617,12 @@ export const ClientMenu: React.FC<ClientMenuProps> = ({
             setMyOrderIds((prev) => (prev.includes(newId) ? prev : [newId, ...prev]));
           }}
           onRemoveTrackedOrderId={(deliveredId) => {
+            setLastSubmittedOrder(prev=>prev?.id===deliveredId ? null : prev);
             setMyOrderIds((prev) => prev.filter((id) => id !== deliveredId));
           }}
         />
-      ) : (
+      </div>
+      {activeTab === 'menu' && (
         <>
         <div id="cardapio-itens-anchor" className="w-full max-w-5xl mx-auto space-y-6">
 

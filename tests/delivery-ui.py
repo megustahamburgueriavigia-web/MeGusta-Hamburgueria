@@ -21,14 +21,16 @@ def route(r):
     if 'auth/v1/token' in u:
         data = dict(access_token='fake', refresh_token='fake', expires_in=3600, token_type='bearer',
                     user=dict(id='abcd',app_metadata=dict(megusta_staff=True)))
+    if 'pix_config' in u:
+        data=[dict(value=dict(chave='11999999999',nome='Loja teste'))]
     if '/app_users?' in u:
         data = courier
     if '/orders?' in u:
         data = [ticket]
     if '/orders?' in u and r.request.method=='PATCH':
         assert legacy and 'entregador_id=eq.abcd' in u and 'delivery_token=eq.1759' in u and 'status=eq.Saiu' in u
-        assert 'paid' not in r.request.post_data_json and r.request.post_data_json['status']=='Finalizado'
-        ticket.update(status='Finalizado')
+        assert r.request.post_data_json['paid'] is True and r.request.post_data_json['status']=='Finalizado'
+        ticket.update(status='Finalizado',paid=True)
         data=[{'id':ticket['id']}]
     if 'rpc/confirm_delivery' in u:
         calls.append(r.request.post_data_json)
@@ -36,7 +38,7 @@ def route(r):
             return r.fulfill(status=503,json={'message':'offline'})
         if legacy:
             return r.fulfill(status=404,json={'code':'PGRST202','message':'missing'})
-        ticket.update(status='Finalizado')
+        ticket.update(status='Finalizado',paid=True)
         data = 'confirmed'
     r.fulfill(json=data,headers={'access-control-allow-origin':'*'})
 
@@ -54,9 +56,12 @@ with sync_playwright() as w:
     customer=p.get_by_text('Cliente teste',exact=True).first
     customer.wait_for()
     p.wait_for_function('!!navigator.serviceWorker.controller')
+    customer.click()
+    p.locator('svg').filter(has_text='Pix do pedido').wait_for()
     p.context.set_offline(True)
     p.reload()
     customer.click()
+    p.locator('svg').filter(has_text='Pix do pedido').wait_for()
     p.get_by_text('Finalizar Entrega (Token)').click()
     code=p.get_by_placeholder('0000')
     code.fill('175')

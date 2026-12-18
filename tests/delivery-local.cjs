@@ -17,6 +17,7 @@ async function run(){
    await query(fs.readFileSync('supabase/migrations/'+f,'utf8'))
  }
  await query(fs.readFileSync('supabase/optional/20261223120000_delivery_confirmation.sql','utf8'))
+ await query(fs.readFileSync('supabase/optional/20261224120000_delivery_payment.sql','utf8'))
  const uid=randomUUID(), device=randomUUID()
  await query(`grant usage on schema auth to authenticated;
  create or replace function auth.uid() returns uuid language sql as 'select $$${uid}$$::uuid';
@@ -59,9 +60,16 @@ async function run(){
  for(const id of [2,3]) assert.equal(await confirm(a,id),'conflict')
  assert.deepEqual(await Promise.all([confirm(a),confirm(b)]),['confirmed','confirmed'])
  assert.equal(await confirm(b,1,pin,'12:00'),'confirmed')
- assert.deepEqual((await query('select status,paid,delivered_at from orders where id=1')).rows[0],{status:'Finalizado',paid:false,delivered_at:'11:00'})
+ assert.deepEqual((await query('select status,paid,delivered_at from orders where id=1')).rows[0],{status:'Finalizado',paid:true,delivered_at:'11:00'})
  await a.query('set role anon')
  assert.equal((await customer(device)).delivery_token,undefined)
+ const cancel=async(id,key=device)=>(await a.query('select cancel_pending($1,$2) ok',[id,key])).rows[0].ok
+ assert.equal(await cancel(1),false)
+ for(const [id,status] of [[5,'Em Preparação'],[6,'Pronto'],[7,'Saiu para Entrega']]){
+   await query("insert into orders(id,origin,date_time,client_name,status,client_device_token) values($1,'Delivery','12:00','Teste',$2,$3)",[id,status,device])
+   assert.equal(await cancel(id,randomUUID()),false)
+   assert.equal(await cancel(id),id!==7)
+ }
  a.release();b.release();await pool.end()
  console.log('OK: owner device, role, wrong token, reassignment, cancellation, concurrent retry')
 }

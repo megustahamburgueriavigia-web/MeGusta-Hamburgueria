@@ -1,6 +1,6 @@
 import type { User, Order } from '../types'
 
-// Only the courier's tab may resume a route. Never restore admin or counter access.
+// Only couriers cache route data. Other roles must validate the session online.
 const key = 'mg:courier:tab:1'
 const panel = location.pathname === '/painel/'
 type Route = {user:User, orders:Order[], until:number}
@@ -20,14 +20,14 @@ const memory = new Map<string,string>()
 let courier = lastRoute()?.user.id
 export const tabAuth = {
   getItem(name:string){
-    if(courier) {
+    if(panel) {
       try { return sessionStorage.getItem(slot(name)) ?? memory.get(name) ?? null } catch {}
     }
     return memory.get(name) ?? null
   },
   setItem(name:string,value:string){
     memory.set(name,value)
-    if(courier) try { sessionStorage.setItem(slot(name),value) } catch {}
+    if(panel) try { sessionStorage.setItem(slot(name),value) } catch {}
   },
   removeItem(name:string){
     memory.delete(name)
@@ -43,17 +43,16 @@ export function clearRoute(){
 }
 export function startRoute(user:User){
   clearRoute()
-  if(user.role!=='entregador') return
-  courier=user.id
+  courier=user.role==='entregador' ? user.id : undefined
   try {
     for(const [name,value] of memory) sessionStorage.setItem(slot(name),value)
-    sessionStorage.setItem(key,JSON.stringify({user,orders:[],until:Date.now()+12*3600000}))
+    if(courier) sessionStorage.setItem(key,JSON.stringify({user,orders:[],until:Date.now()+12*3600000}))
   } catch {}
 }
 export function saveRoute(id:string,orders:Order[]){
   const route=lastRoute()
   if(route?.user.id!==id || id!==courier) return
   route.orders=orders.filter(o=>o.entregadorId===id && o.status==='Saiu para Entrega')
-    .map(({clientDeviceToken,pixPayload,...order})=>order)
-  try { sessionStorage.setItem(key,JSON.stringify(route)) } catch { clearRoute() }
+    .map(({clientDeviceToken,...order})=>order)
+  try { sessionStorage.setItem(key,JSON.stringify(route)) } catch { sessionStorage.removeItem(key) }
 }

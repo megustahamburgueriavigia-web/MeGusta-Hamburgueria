@@ -27,8 +27,9 @@ def route(r):
  data=[]
  if 'auth/v1/token' in u:
   data=dict(access_token='fake',refresh_token='fake',expires_in=3600,token_type='bearer',user=dict(id='abcd',app_metadata=dict(megusta_staff=True)))
+ if 'auth/v1/user' in u:data=dict(id='abcd',app_metadata=dict(megusta_staff=True))
  if '/app_users?' in u:
-  data=dict(id='abcd',role='balcao',username='caixa',name='Caixa') if 'username=eq' in u else [dict(id=i,name=i,role='entregador') for i in ['Ana','João']]
+  data=dict(id='abcd',role='balcao',username='caixa',name='Caixa') if 'username=eq' in u or 'id=eq.abcd' in u else [dict(id=i,name=i,role='entregador') for i in ['Ana','João']]
  if '/orders?' in u and r.request.method=='PATCH':
   calls.append((u,r.request.post_data_json))
   data=[dict(id=20261219000125)]
@@ -51,7 +52,11 @@ with sync_playwright() as w:
  p.locator('button[type=submit]').click()
 
  p.get_by_text('Pedidos em tempo real',exact=True).wait_for()
+ p.reload()
+ p.get_by_text('Pedidos em tempo real',exact=True).wait_for(timeout=8000)
  publish('orders',dict(id=20261219000125,date_time='13:10',client_name='Cliente',origin='Delivery',payment_method='PIX',paid=False,status='Pronto',delivery_token='4815',items=[],total=40),'INSERT')
+ p.get_by_text('Cancelar pedido',exact=True).first.wait_for()
+ p.get_by_text('Marcar Pix como pago',exact=True).first.wait_for()
  p.get_by_text('Escolher entregador',exact=True).first.click()
  dispatch=p.get_by_text('Despachar',exact=True)
  assert dispatch.is_disabled() and not calls

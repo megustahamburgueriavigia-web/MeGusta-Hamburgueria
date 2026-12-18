@@ -15,6 +15,9 @@ def route(r):
     if u.startswith(base):return r.continue_()
     if 'supabase.co/' not in u:return r.abort()
     data=[]
+    if 'cancel_pending' in u:
+        ticket['status']='Cancelado'
+        data=True
     if 'customer_orders' in u:data=[ticket]
     if 'menu_snapshot' in u:data=dict(open=True,products=[],categories=[])
     r.fulfill(json=data,headers={'access-control-allow-origin':'*'})
@@ -29,4 +32,16 @@ with sync_playwright() as w:
         ticket['status']=status
         p.goto(base+'cardapio/?track='+str(ticket['id']))
         p.get_by_text(code,exact=True).wait_for(timeout=4000)
-    print('OK: mesmo token desde o aceite até a entrega')
+
+
+        assert p.get_by_text('Cancelar Pedido',exact=True).is_visible()==(status!='Saiu para Entrega')
+    ticket['status']='Finalizado'
+    p.reload()
+    p.wait_for_function("localStorage.myOrderIds==='[]'",timeout=8000)
+    ticket['status']='Em Preparação'
+    p.goto(base+'cardapio/?track='+str(ticket['id']))
+    p.get_by_text('Cancelar Pedido',exact=True).click(timeout=5000)
+    p.get_by_text('Sim, Cancelar',exact=True).click(timeout=5000)
+    p.wait_for_function("localStorage.myOrderIds==='[]'",timeout=5000)
+    assert ticket['status']=='Cancelado'
+    print('OK: cliente sem pedido finalizado e cancelamento após aceite')
