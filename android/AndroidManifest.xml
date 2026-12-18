@@ -1,10 +1,11 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="br.com.megusta.vigia.painel" android:versionCode="1" android:versionName="1.0">
+    package="br.com.megusta.vigia.painel" android:versionCode="2" android:versionName="1.1">
+    <uses-permission android:name="android.permission.INTERNET"/>
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
     <application android:label="Me Gusta • Painel" android:icon="@drawable/megusta"
         android:allowBackup="false" android:usesCleartextTraffic="false"
         android:theme="@android:style/Theme.Material.NoActionBar">
-        <activity android:name=".Painel" android:exported="true">
+        <activity android:name=".Painel" android:exported="true" android:windowSoftInputMode="adjustResize" android:configChanges="orientation|screenSize|keyboardHidden">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>

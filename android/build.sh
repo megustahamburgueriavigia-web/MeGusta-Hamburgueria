@@ -5,7 +5,7 @@ cd "$(dirname "$0")"
 out=$(mktemp -d)
 mkdir -p "$out/classes"
 java -jar "$ECJ" -proc:none -encoding UTF-8 -8 -bootclasspath "$ANDROID_JAR" -d "$out/classes" Painel.java
-"$BUILD_TOOLS/d8" --lib "$ANDROID_JAR" --min-api 26 --output "$out" "$out/classes/br/com/megusta/vigia/painel/Painel.class"
+"$BUILD_TOOLS/d8" --lib "$ANDROID_JAR" --min-api 26 --output "$out" "$out/classes/br/com/megusta/vigia/painel/"*.class
 "$BUILD_TOOLS/aapt" package -f -M AndroidManifest.xml -S res -I "$ANDROID_JAR" -F "$out/base.apk"
 (cd "$out" && zip -q base.apk classes.dex)
 "$BUILD_TOOLS/zipalign" -f 4 "$out/base.apk" "$out/aligned.apk"
