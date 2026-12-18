@@ -1,3 +1,4 @@
+import {closeFromCounter} from '../../lib/confirmDelivery'
 import React, { useState, useMemo } from 'react';
 import { Order, Entregador, OrderStatus } from '../../types';
 import { formatCurrency, padOrderId } from '../../lib/printer';
@@ -51,18 +52,16 @@ export const EntregadoresPanel: React.FC<EntregadoresPanelProps> = ({ orders, en
     }).sort((a, b) => b.id - a.id);
   }, [orders, filterEntregador, filterDate]);
 
-  const handleConfirmDelivery = (e: React.FormEvent) => {
+  const handleConfirmDelivery = async (e: React.FormEvent) => {
     e.preventDefault();
     const { order, input } = tokenInputModal;
     if (!order || !onUpdateOrders) return;
     
-    if (input.trim() !== order.deliveryToken) {
-      setTokenInputModal(prev => ({ ...prev, error: 'Código inválido. Verifique com o cliente.' }));
-      return;
+    const error=await closeFromCounter(order,input)
+    if(error){
+      setTokenInputModal(prev=>({...prev,error}))
+      return
     }
-    
-    const updatedOrder = { ...order, status: 'Finalizado' as OrderStatus, paid: true };
-    onUpdateOrders(updatedOrder);
     setTokenInputModal({ isOpen: false, order: null, input: '', error: '' });
   };
 

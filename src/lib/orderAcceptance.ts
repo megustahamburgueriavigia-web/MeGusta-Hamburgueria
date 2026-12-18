@@ -1,3 +1,4 @@
+import {deviceDeliveryToken,randomDeliveryToken} from './deliveryToken'
 import {supabase} from './supabase'
 import {fromOrderRow} from './supabaseServices'
 import {autoPrintOrderOnAccept} from './printer'
@@ -14,7 +15,12 @@ export async function issueReceipt(order:Order) {
 
 export async function acceptOrder(order:Order,paid:boolean) {
   const {data,error} = await supabase!.from('orders')
-    .update({status:'Em Preparação',paid,updated_at:new Date().toISOString()})
+    .update({status:'Em Preparação',paid,
+      ...(order.origin==='Delivery'?{
+        delivery_token:order.clientDeviceToken?await deviceDeliveryToken(order.id,order.clientDeviceToken):randomDeliveryToken(),
+        delivery_details:{...order.deliveryDetails,tokenVersion:1}
+      }:{}),
+      updated_at:new Date().toISOString()})
     .eq('id',order.id).eq('status','Novo').eq('total',order.total).eq('paid',!!order.paid)
     .select().maybeSingle()
   if (error || !data) {

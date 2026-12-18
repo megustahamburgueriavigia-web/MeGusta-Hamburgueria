@@ -1,3 +1,4 @@
+import {randomDeliveryToken} from './lib/deliveryToken'
 import {startRoute,clearRoute,lastRoute,saveRoute} from './lib/courierSession';
 import { watchMenu } from './lib/supabaseServices';
 import { supabase } from './lib/supabase';
@@ -352,6 +353,8 @@ export default function App() {
   const handleAddOrder = async (newOrder: Order): Promise<Order | void> => {
     if (!navigator.onLine || !freshMenu) return;
     const localMaxId = orders.length > 0 ? orders.reduce((max,o)=>Math.max(max,o.id),0) : 0;
+    if(isStaffRoute && newOrder.origin==='Delivery' && newOrder.status==='Em Preparação')
+      newOrder={...newOrder,deliveryToken:randomDeliveryToken()}
     const finalOrder = await addOrderSecurely(newOrder, localMaxId);
 
     if (!finalOrder) {

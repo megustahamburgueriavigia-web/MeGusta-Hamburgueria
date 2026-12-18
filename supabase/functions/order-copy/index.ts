@@ -47,7 +47,11 @@ Deno.serve(async req=>{
         const unit=Number(item.price)+(item.addons||[]).reduce((v:number,a:any)=>v+a.quantity*a.price,0)
         return item.quantity+'x '+item.name+(extra?' + '+extra:'')+' '+reais(unit*item.quantity)
       }).join(' • ')+(info.deliveryFee?' • Entrega '+reais(info.deliveryFee):'')
-      const fields=[String(id),summary,reais(o.total),o.paid?'Pago':o.payment_method,pix||'Sem código Pix disponível']
+      if(o.origin==='Delivery' && !/^[0-9]{4}$/.test(o.delivery_token||'')) throw Error('Token ausente')
+      const confirmation=o.origin==='Delivery'
+        ? String(id)+' • 🔐 TOKEN DE ENTREGA: '+o.delivery_token+' • Mostre somente ao receber o pedido'
+        : String(id)
+      const fields=[confirmation,summary,reais(o.total),o.paid?'Pago':o.payment_method,pix||'Sem código Pix disponível']
       const parameters=fields.map(text=>({type:'text',text:text.replace(/\s+/g,' ').trim()}))
       const res=await fetch('https://graph.facebook.com/v24.0/'+sender+'/messages',{
         method:'POST',signal:AbortSignal.timeout(12000),

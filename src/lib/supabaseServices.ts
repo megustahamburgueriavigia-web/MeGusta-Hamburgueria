@@ -1,3 +1,4 @@
+import {deviceDeliveryToken} from './deliveryToken'
 import { refreshVisible } from './refresh';
 import { supabase } from './supabase';
 import {
@@ -736,8 +737,14 @@ export function subscribeMyOrdersSupabase(
     if (error || !data) throw error;
     const next=JSON.stringify(data);
     if (!signal.aborted && previous!==next) {
-      previous=next;
-      actualCallback?.(data.map(fromOrderRow));
+      const orders=await Promise.all(data.map(async(row:any)=>{
+        const o=fromOrderRow(row)
+        if(actualToken && !o.deliveryToken && o.origin==='Delivery' && row.delivery_details?.tokenVersion===1 &&
+          ['Em Preparação','Pronto','Saiu para Entrega'].includes(o.status))
+          o.deliveryToken=await deviceDeliveryToken(o.id,actualToken)
+        return o
+      }))
+      if(!signal.aborted){previous=next;actualCallback?.(orders)}
     }
     return data.some((row:Order)=>!['Finalizado','Cancelado','Arquivado'].includes(row.status)) ? 5000 : 60000;
   });

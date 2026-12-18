@@ -301,6 +301,15 @@ export const ClientOrders: React.FC<ClientOrdersProps> = ({
                 {!isCancelled && order.status !== 'Novo' && (
                   <section className="rounded-xl bg-neutral-950 border border-neutral-800 p-4 space-y-2 text-sm">
                     <strong className="text-amber-400">Pedido confirmado · Via do cliente</strong>
+                    {order.origin==='Delivery' && ['Em Preparação','Pronto','Saiu para Entrega'].includes(order.status) && order.deliveryToken && (
+                      <div className="text-center rounded-xl bg-amber-300 text-black p-4">
+                        <div className="flex items-center justify-center gap-2 font-black uppercase">
+                          <KeyRound className="w-5 h-5"/> Token de entrega
+                        </div>
+                        <strong className="block font-mono tracking-widest text-4xl my-2">{order.deliveryToken}</strong>
+                        <p className="font-semibold">Mostre ao entregador somente quando receber seu pedido.</p>
+                      </div>
+                    )}
                     {order.items.map((item,i)=><div key={i}>
                       <div className="flex justify-between gap-2">
                         <span>{item.quantity}× {item.name}</span>
@@ -425,25 +434,6 @@ export const ClientOrders: React.FC<ClientOrdersProps> = ({
                   <div className="p-4 bg-red-950/30 border-b border-red-900/40 text-red-400 text-xs font-bold flex items-center gap-2">
                     <XCircle className="w-4 h-4 shrink-0" />
                     <span>Este pedido foi cancelado. Se tiver dúvidas, entre em contato com nosso atendimento.</span>
-                  </div>
-                )}
-
-                {/* Security Token for Delivery */}
-                {order.status === 'Saiu para Entrega' && order.deliveryToken && (
-                  <div className="p-4 bg-gradient-to-r from-indigo-950/80 to-purple-950/60 border-b border-indigo-900/60">
-                    <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 bg-indigo-900/30 border border-indigo-500/40 p-4 rounded-2xl">
-                      <div className="space-y-0.5">
-                        <span className="text-[10px] font-black uppercase tracking-widest text-indigo-400 flex items-center gap-1.5">
-                          <KeyRound className="w-3.5 h-3.5" /> Código de Segurança de Entrega
-                        </span>
-                        <p className="text-xs text-neutral-200">
-                          Informe este código exclusivo ao entregador no momento da entrega:
-                        </p>
-                      </div>
-                      <div className="bg-indigo-600 border border-indigo-400 text-white font-mono font-black text-2xl tracking-widest px-4 py-2 rounded-xl shadow-lg">
-                        {order.deliveryToken}
-                      </div>
-                    </div>
                   </div>
                 )}
 

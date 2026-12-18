@@ -37,14 +37,6 @@ import { CaixaBalcaoPanel } from './CaixaBalcaoPanel';
 import { EntregasPanel } from '../entregas/EntregasPanel';
 import { PedidosRecebidosPanel } from './PedidosRecebidosPanel';
 
-function deliveryCode(previous?:string) {
-  let code: string
-  do {
-    code = String(1000 + crypto.getRandomValues(new Uint32Array(1))[0] % 9000)
-  } while (code===previous)
-  return code
-}
-
 interface BalcaoDashboardProps {
   storeOpen: boolean;
   storeReady: boolean;
@@ -332,8 +324,8 @@ export const BalcaoDashboard: React.FC<BalcaoDashboardProps> = ({
           // fallback if no entregadores exist
           nextStatus = 'Saiu para Entrega';
           
-          // Generate token even without entregador
-          const token = deliveryCode(order.deliveryToken);
+          const token = order.deliveryToken;
+          if (!token || !/^\d{4}$/.test(token)) return alert('Pedido sem token de confirmação. Atualize o painel antes de despachar.');
           const nowTime = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
           const updatedOrder = {
             ...order,
@@ -374,7 +366,7 @@ export const BalcaoDashboard: React.FC<BalcaoDashboardProps> = ({
         nextStatus = 'Finalizado';
       }
     } else if (order.status === 'Saiu para Entrega') {
-      nextStatus = 'Finalizado';
+      return;
     }
 
     onUpdateOrderStatus(order.id, nextStatus);
@@ -391,7 +383,8 @@ export const BalcaoDashboard: React.FC<BalcaoDashboardProps> = ({
     const { order, selectedEntregadorId } = assignModal;
     if (!order || !selectedEntregadorId || !onUpdateOrders) return;
 
-    const token = deliveryCode(order.deliveryToken);
+    const token = order.deliveryToken;
+    if (!token || !/^\d{4}$/.test(token)) return alert('Pedido sem token de confirmação. Atualize o painel antes de despachar.');
     const nowTime = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
     const updatedOrder = {
       ...order,
@@ -1606,7 +1599,7 @@ export const BalcaoDashboard: React.FC<BalcaoDashboardProps> = ({
               </p>
               <p>
                 <strong>Origem:</strong> {selectedOrderDetails.origin}
-                {selectedOrderDetails.status==='Saiu para Entrega' && selectedOrderDetails.deliveryToken &&
+                {['Em Preparação','Pronto','Saiu para Entrega'].includes(selectedOrderDetails.status) && selectedOrderDetails.deliveryToken &&
                   <strong className="block text-amber-300">Token de entrega {selectedOrderDetails.deliveryToken}</strong>}
               </p>
               <p>

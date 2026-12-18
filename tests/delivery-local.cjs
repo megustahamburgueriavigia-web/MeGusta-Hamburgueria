@@ -16,6 +16,7 @@ async function run(){
  for (const f of fs.readdirSync('supabase/migrations').sort()) {
    await query(fs.readFileSync('supabase/migrations/'+f,'utf8'))
  }
+ await query(fs.readFileSync('supabase/optional/20261223120000_delivery_confirmation.sql','utf8'))
  const uid=randomUUID(), device=randomUUID()
  await query(`grant usage on schema auth to authenticated;
  create or replace function auth.uid() returns uuid language sql as 'select $$${uid}$$::uuid';
@@ -26,32 +27,37 @@ async function run(){
  (2,'Delivery','10:00','Teste','Saiu para Entrega','outro','1234',null),
  (3,'Delivery','10:00','Teste','Cancelado','${uid}','1234',null)`)
  const a=await pool.connect(), b=await pool.connect()
- // Exercise the existing policy in the currently deployed schema first.
- await a.query('begin')
- await a.query('set local role authenticated')
- const patch=(id,token)=>a.query(`update orders set status='Finalizado',paid=true,delivered_at='11:00',updated_at=now()
-  where id=$1 and delivery_token=$2 and entregador_id=auth.uid()::text and origin='Delivery'
-  and status='Saiu para Entrega' and not is_refunded returning id`,[id,token])
- assert.equal((await patch(1,'0000')).rowCount,0)
- assert.equal((await patch(2,'1234')).rowCount,0)
- assert.equal((await patch(3,'1234')).rowCount,0)
- assert.equal((await patch(1,'1234')).rowCount,1)
- assert.equal((await patch(1,'1234')).rowCount,0)
- await a.query('rollback')
- console.log('OK: existing courier policy and retries')
- await query(fs.readFileSync('supabase/optional/20261222120000_offline_delivery.sql','utf8'))
- const confirm=(c,id=1,token='1234',time='11:00')=>c.query('select confirm_delivery($1,$2,$3) result',[id,token,time]).then(r=>r.rows[0].result)
+ const pin=(await query('select delivery_token from orders where id=1')).rows[0].delivery_token
+ assert.match(pin,/^[0-9]{4}$/)
+ const confirm=(c,id=1,token=pin,time='11:00')=>c.query('select confirm_delivery($1,$2,$3) result',[id,token,time]).then(r=>r.rows[0].result)
  await a.query('set role anon')
  const customer=async key=>(await a.query('select customer_orders(array[1]::bigint[],$1) o',[key])).rows[0]?.o
- assert.equal((await customer(device)).delivery_token,'1234')
+ assert.equal((await customer(device)).delivery_token,pin)
  assert.equal(await customer(randomUUID()),undefined)
  await assert.rejects(confirm(a))
+ await query(`insert into orders(id,origin,date_time,client_name,status,client_device_token)
+ values(4,'Delivery','12:00','Cliente','Novo','${device}')`)
+ const getCode=async()=> (await a.query('select customer_orders(array[4]::bigint[],$1) o',[device])).rows[0].o.delivery_token
+ assert.equal(await getCode(),undefined)
+ await query("update orders set status='Em Preparação' where id=4")
+ const code=await getCode()
+ assert.match(code,/^[0-9]{4}$/)
+ await query("update orders set status='Pronto',delivery_token=null where id=4")
+ await query("update orders set status='Saiu para Entrega',delivery_token='0000' where id=4")
+ assert.equal(await getCode(),code)
+ await query("update app_users set role='balcao' where username='rota'")
+ await b.query('set role authenticated')
+ await assert.rejects(b.query("update orders set status='Finalizado' where id=4"),/token/)
+ assert.equal(await confirm(b,4,''),'conflict')
+ assert.equal(await confirm(b,4,'0000'),'conflict')
+ assert.equal(await confirm(b,4,code),'confirmed')
+ await query("update app_users set role='entregador' where username='rota'")
  for(const c of [a,b]) await c.query('set role authenticated')
  assert.equal((await a.query("update orders set paid=true where id=1")).rowCount,0)
- assert.equal(await confirm(a,1,'9999'),'conflict')
+ assert.equal(await confirm(a,1,'0000'),'conflict')
  for(const id of [2,3]) assert.equal(await confirm(a,id),'conflict')
  assert.deepEqual(await Promise.all([confirm(a),confirm(b)]),['confirmed','confirmed'])
- assert.equal(await confirm(b,1,'1234','12:00'),'confirmed')
+ assert.equal(await confirm(b,1,pin,'12:00'),'confirmed')
  assert.deepEqual((await query('select status,paid,delivered_at from orders where id=1')).rows[0],{status:'Finalizado',paid:true,delivered_at:'11:00'})
  await a.query('set role anon')
  assert.equal((await customer(device)).delivery_token,undefined)

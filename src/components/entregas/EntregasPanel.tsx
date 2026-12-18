@@ -1,3 +1,4 @@
+import {closeFromCounter} from '../../lib/confirmDelivery'
 import React, { useState, useMemo } from 'react';
 import { Order, Entregador, OrderStatus } from '../../types';
 import {
@@ -238,7 +239,6 @@ export const EntregasPanel: React.FC<EntregasPanelProps> = ({
     msg += `📍 *Endereço:* ${order.deliveryDetails?.address}, nº ${order.deliveryDetails?.number} - ${order.deliveryDetails?.neighborhood}\n`;
     if (order.deliveryDetails?.reference) msg += `📌 *Ref:* ${order.deliveryDetails.reference}\n`;
     msg += `🛵 *Entregador:* ${entregador ? entregador.name : 'A definir'}\n`;
-    msg += `🔑 *Token:* ${order.deliveryToken || '---'}\n`;
     msg += `\n*ITENS DO PEDIDO:*\n`;
     order.items.forEach((item) => {
       msg += `• ${item.quantity}x ${item.name} (${formatCurrency(item.price * item.quantity)})\n`;
@@ -282,25 +282,16 @@ export const EntregasPanel: React.FC<EntregasPanelProps> = ({
   };
 
   // Baixa manual no balcão
-  const handleConfirmBaixa = (e: React.FormEvent) => {
+  const handleConfirmBaixa = async (e: React.FormEvent) => {
     e.preventDefault();
     const { order, inputToken } = baixaModal;
     if (!order || !onUpdateOrders) return;
 
-    if (order.deliveryToken && inputToken.trim() && inputToken.trim() !== order.deliveryToken) {
-      setBaixaModal((prev) => ({ ...prev, error: 'Código de segurança incorreto.' }));
-      return;
+    const error=await closeFromCounter(order,inputToken)
+    if(error) {
+      setBaixaModal(prev=>({...prev,error}))
+      return
     }
-
-    const nowTime = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-    const updated = {
-      ...order,
-      status: 'Finalizado' as const,
-      paid: true,
-      deliveredAt: nowTime,
-    };
-
-    onUpdateOrders(updated);
     setBaixaModal({ isOpen: false, order: null, inputToken: '', error: '' });
   };
 
@@ -801,24 +792,18 @@ export const EntregasPanel: React.FC<EntregasPanelProps> = ({
                   <span className="text-neutral-400">Forma de Pagamento:</span>
                   <strong className="text-white">{baixaModal.order.paymentMethod}</strong>
                 </div>
-                {baixaModal.order.deliveryToken && (
-                  <div className="flex justify-between pt-1 border-t border-neutral-800 text-purple-300 font-bold">
-                    <span>Token do Pedido:</span>
-                    <span className="font-mono">{baixaModal.order.deliveryToken}</span>
-                  </div>
-                )}
               </div>
 
               <div>
                 <label className="block text-xs font-bold text-neutral-300 uppercase mb-1">
-                  Confirmação do Token de Segurança (Opcional):
+                  Token apresentado pelo cliente (obrigatório)
                 </label>
                 <input
                   type="text"
-                  placeholder={baixaModal.order.deliveryToken || 'Ex: 1234'}
+                  required inputMode="numeric" maxLength={4} pattern="[0-9]{4}" placeholder="0000"
                   value={baixaModal.inputToken}
                   onChange={(e) =>
-                    setBaixaModal((prev) => ({ ...prev, inputToken: e.target.value, error: '' }))
+                    setBaixaModal((prev) => ({ ...prev, inputToken: e.target.value.replace(/\D/g,''), error: '' }))
                   }
                   className="w-full bg-neutral-950 border border-neutral-800 rounded-xl px-3 py-2.5 text-white font-mono text-center tracking-widest text-lg focus:border-emerald-500 focus:outline-none"
                 />

@@ -1,3 +1,4 @@
+import {confirmDelivery} from './confirmDelivery'
 import {useEffect,useState,useRef} from 'react'
 import {supabase} from './supabase'
 import type {Order} from '../types'
@@ -12,28 +13,6 @@ function read(id:string):Entry[]{
       return item && key(id,item)===k && Number.isSafeInteger(item.id) ? [item] : []
     } catch {return []}
   })
-}
-
-// Older installations still use the restricted assigned-order update policy.
-// Never fall back on a permission denial or a failed token check.
-async function confirm(courier:string,item:Entry,signal:AbortSignal) {
-  const db=supabase!
-  const rpc=await db.rpc('confirm_delivery',{
-    p_id:item.id,p_token:item.token,p_time:item.time
-  }).abortSignal(signal)
-  if(rpc.error?.code!=='PGRST202') return rpc
-  const result=await db.from('orders')
-    .update({status:'Finalizado',paid:true,delivered_at:item.time,updated_at:new Date().toISOString()})
-    .eq('id',item.id).eq('entregador_id',courier).eq('delivery_token',item.token)
-    .eq('origin','Delivery').eq('status','Saiu para Entrega').eq('is_refunded',false)
-    .select('id').abortSignal(signal).maybeSingle()
-  if(result.error || result.data) return {...result,data:result.data?'confirmed':null}
-  // A lost response can mean the previous attempt already succeeded.
-  const prior=await db.from('orders').select('id')
-    .eq('id',item.id).eq('entregador_id',courier).eq('delivery_token',item.token)
-    .eq('origin','Delivery').eq('status','Finalizado').eq('paid',true).eq('is_refunded',false)
-    .abortSignal(signal).maybeSingle()
-  return {...prior,data:prior.data?'confirmed':'conflict'}
 }
 
 export function useDeliveryQueue(id:string) {
@@ -70,7 +49,7 @@ export function useDeliveryQueue(id:string) {
           controller.signal.addEventListener('abort',abort)
           const limit=setTimeout(abort,15000)
           try {
-            const {data,error,status}=await confirm(id,item,timeout.signal)
+            const {data,error,status}=await confirmDelivery(item.id,item.token,item.time,timeout.signal,id)
             if(!active) return
             if(error || !['confirmed','conflict'].includes(data)) {
               if(status===401 || status===403) setNotice('Entre novamente com o mesmo usuário para sincronizar.')
