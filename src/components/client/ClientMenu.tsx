@@ -125,9 +125,9 @@ export const ClientMenu: React.FC<ClientMenuProps> = ({
     if (!tableOrigin) return;
     setIsRequestingBill(true);
     try {
-      await requestTableBillInDb(tableOrigin);
+      await requestTableBillInDb(tableOrigin,getOrCreateClientDeviceToken());
       setIsBillRequested(true);
-      setBillRequestSuccess(`✅ Conta solicitada com sucesso! O balcão foi notificado com alarme sonoro e luminoso e o atendente está vindo até a ${tableOrigin}.`);
+      setBillRequestSuccess(`✅ Conta solicitada com sucesso! Aguarde o atendimento ou pague no balcão.`);
     } catch (err) {
       console.error('Erro ao pedir conta:', err);
       alert('Não foi possível enviar a solicitação da conta no momento. Por favor chame o atendente no balcão.');

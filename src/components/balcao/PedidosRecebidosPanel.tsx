@@ -28,6 +28,7 @@ import {
 } from 'lucide-react';
 
 interface PedidosRecebidosPanelProps {
+  onOpenTable: (number:string)=>void;
   orders: Order[];
   pixConfig?: PixConfig | null;
   onUpdateOrders?: (orders: Order | Order[]) => void;
@@ -37,6 +38,7 @@ interface PedidosRecebidosPanelProps {
 
 export const PedidosRecebidosPanel: React.FC<PedidosRecebidosPanelProps> = ({
   orders,
+  onOpenTable,
   pixConfig,
   onUpdateOrders,
   onPrintOrder,
@@ -233,6 +235,7 @@ export const PedidosRecebidosPanel: React.FC<PedidosRecebidosPanelProps> = ({
 
   // Toggle paid status
   const handleTogglePaid = (order: Order) => {
+    if(order.origin.startsWith('Mesa ')) return onOpenTable(order.origin.slice(5));
     if (!onUpdateOrders) return;
     onUpdateOrders({
       ...order,
@@ -736,6 +739,7 @@ export const PedidosRecebidosPanel: React.FC<PedidosRecebidosPanelProps> = ({
 
                       {/* Status de Pagamento (Clicável para alternar no caixa) */}
                       <button
+                        disabled={order.origin.startsWith('Mesa ') && ['Finalizado','Cancelado','Arquivado'].includes(order.status)}
                         type="button"
                         onClick={(e) => {
                           e.stopPropagation();
@@ -746,7 +750,7 @@ export const PedidosRecebidosPanel: React.FC<PedidosRecebidosPanelProps> = ({
                             ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/40 hover:bg-emerald-500/30'
                             : 'bg-red-500/20 text-red-400 border-red-500/40 hover:bg-red-500/30'
                         }`}
-                        title="Clique para alternar status de pagamento"
+                        title={order.origin.startsWith('Mesa ') ? 'Ver conta da mesa' : 'Clique para alternar status de pagamento'}
                       >
                         {order.paid ? '✓ Pago' : '⏳ Pendente'}
                       </button>

@@ -114,8 +114,8 @@ export async function saveTableToDb(table: Table) {
   return saveTableToSupabase(table);
 }
 
-export async function requestTableBillInDb(tableNumOrId: string | number) {
-  return requestTableBillInSupabase(tableNumOrId);
+export async function requestTableBillInDb(origin: string, token: string) {
+  return requestTableBillInSupabase(origin,token);
 }
 
 export async function clearTableBillRequestInDb(tableId: number) {

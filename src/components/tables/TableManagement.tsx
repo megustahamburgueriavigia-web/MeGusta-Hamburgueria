@@ -1,5 +1,6 @@
+import {tableBalance, tableLedger} from '../../lib/tableOrders'
 import React, { useState, useEffect, useMemo } from 'react';
-import { Category, Order, OrderItem, PaymentMethod, Product, Table, PixConfig } from '../../types';
+import { Category, Order, PaymentMethod, Product, Table, PixConfig } from '../../types';
 import {
   Armchair,
   Plus,
@@ -18,11 +19,12 @@ import {
 import {
   formatCurrency,
   generateTableBillHtml,
-  generateTableSubComandaHtml,
+  generateOrderReceiptHtml,
 } from '../../lib/printer';
 import { PrintReceiptModal } from '../PrintReceiptModal';
 import { ManualOrderModal } from '../balcao/ManualOrderModal';
-import { clearTableBillRequestInDb } from '../../lib/dbServices';
+import { supabase } from '../../lib/supabase'
+import { acceptOrder } from '../../lib/orderAcceptance'
 
 interface TableManagementProps {
   tables: Table[];
@@ -30,9 +32,9 @@ interface TableManagementProps {
   categories?: Category[];
   orders: Order[];
   pixConfig?: PixConfig | null;
-  onUpdateTables: (updatedTables: Table[]) => void;
-  onAddOrderToHistory: (newOrder: Order) => void;
-  onUpdateOrders: (updatedOrders: Order[]) => void;
+  initialNumber?: string;
+  onFocused: () => void;
+  onAddOrderToHistory: (order:Order)=>Promise<Order|void>;
   onDeleteOrder?: (orderId: number, reason?: string) => void;
 }
 
@@ -42,9 +44,7 @@ export const TableManagement: React.FC<TableManagementProps> = ({
   categories = [],
   orders,
   pixConfig,
-  onUpdateTables,
-  onAddOrderToHistory,
-  onUpdateOrders,
+  initialNumber,onFocused,onAddOrderToHistory,
   onDeleteOrder,
 }) => {
   const [selectedTable, setSelectedTable] = useState<Table | null>(null);
@@ -55,14 +55,6 @@ export const TableManagement: React.FC<TableManagementProps> = ({
 
   // Forms for Table Detail Modal
   const [clientNameInput, setClientNameInput] = useState('');
-  const [selectedProductId, setSelectedProductId] = useState<number>(
-    products[0]?.id || 1
-  );
-  const [productQty, setProductQty] = useState<number>(1);
-
-  // Draft items for new sub-comanda
-  const [draftItems, setDraftItems] = useState<OrderItem[]>([]);
-
   // Closing & Payment Form
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('PIX');
   const [amountReceived, setAmountReceived] = useState<string>('');
@@ -72,353 +64,6 @@ export const TableManagement: React.FC<TableManagementProps> = ({
   const [printHtml, setPrintHtml] = useState('');
   const [printOrderObj, setPrintOrderObj] = useState<Order | undefined>(undefined);
   const [printTitle, setPrintTitle] = useState('');
-
-
-  // Sync selectedTable whenever tables or orders change
-  useEffect(() => {
-    if (selectedTable) {
-      const refreshed = tables.find(
-        (t) => t.id === selectedTable.id || parseInt(t.number, 10) === parseInt(selectedTable.number, 10)
-      );
-      if (refreshed) {
-        setSelectedTable(refreshed);
-      }
-    }
-  }, [tables]);
-
-  const calculateTableTotal = (table: Table) => {
-    const itemsTotal = (table.items || []).reduce((acc, i) => {
-      const addonsTotal = (i.addons || []).reduce((sum, a) => sum + (a.price * a.quantity), 0) * i.quantity;
-      return acc + (i.price * i.quantity) + addonsTotal;
-    }, 0);
-
-    if (itemsTotal > 0) return itemsTotal;
-
-    // Fallback: search active non-finalized orders for this table
-    const tableNumInt = parseInt(table.number, 10);
-    const activeOrdersForTable = orders.filter((o) => {
-      if (o.status === 'Finalizado' || o.status === 'Cancelado' || o.status === 'Arquivado') return false;
-      const match = o.origin.match(/\d+/);
-      return match && parseInt(match[0], 10) === tableNumInt;
-    });
-
-    if (activeOrdersForTable.length > 0) {
-      return activeOrdersForTable.reduce((sum, o) => sum + o.total, 0);
-    }
-
-    return 0;
-  };
-
-  const handleManualOrderFromModal = (newOrder: Order) => {
-    // Determine target table number
-    const targetTableNumber = newOrder.origin.startsWith('Mesa')
-      ? parseInt(newOrder.origin.replace(/\D/g, ''), 10)
-      : (manualModalTable ? parseInt(manualModalTable.number, 10) : (selectedTable ? parseInt(selectedTable.number, 10) : null));
-
-    if (targetTableNumber) {
-      const fullOrder: Order = {
-        ...newOrder,
-        origin: `Mesa ${String(targetTableNumber).padStart(2, '0')}`,
-        clientName: newOrder.clientName || selectedTable?.clientName || manualModalTable?.clientName || `Cliente Mesa ${targetTableNumber}`,
-      };
-      onAddOrderToHistory(fullOrder);
-    } else {
-      onAddOrderToHistory(newOrder);
-    }
-  };
-
-  const handleSelectTable = (table: Table) => {
-    setSelectedTable(table);
-    setClientNameInput(table.clientName || '');
-    setSelectedProductId(products[0]?.id || 1);
-    setProductQty(1);
-    setDraftItems([]);
-    setPaymentMethod('PIX');
-    setAmountReceived('');
-  };
-
-  const handleOpenTable = () => {
-    if (!selectedTable) return;
-    if (!clientNameInput.trim()) {
-      alert('Por favor, informe o nome do cliente da mesa.');
-      return;
-    }
-
-    const updatedTables = tables.map((t) => {
-      if (t.id === selectedTable.id) {
-        return {
-          ...t,
-          status: 'occupied' as const,
-          clientName: clientNameInput.trim(),
-          items: [],
-          subComandas: [],
-          openedAt: new Date().toLocaleTimeString('pt-BR', {
-            hour: '2-digit',
-            minute: '2-digit',
-          }),
-        };
-      }
-      return t;
-    });
-
-    onUpdateTables(updatedTables);
-    const freshlyOpened = updatedTables.find((t) => t.id === selectedTable.id);
-    if (freshlyOpened) setSelectedTable(freshlyOpened);
-  };
-
-  // Add selected product & quantity to draft list
-  const handleAddToDraft = () => {
-    const prod = products.find((p) => p.id === Number(selectedProductId));
-    if (!prod) return;
-    if (productQty < 1) return;
-
-    setDraftItems((prev) => {
-      const idx = prev.findIndex((i) => i.id === prod.id);
-      if (idx > -1) {
-        const updated = [...prev];
-        updated[idx] = {
-          ...updated[idx],
-          quantity: updated[idx].quantity + productQty,
-        };
-        return updated;
-      }
-      return [
-        ...prev,
-        {
-          id: prod.id,
-          name: prod.name,
-          price: prod.price,
-          quantity: productQty,
-        },
-      ];
-    });
-    setProductQty(1);
-  };
-
-  const handleUpdateDraftQty = (index: number, delta: number) => {
-    setDraftItems((prev) => {
-      const updated = [...prev];
-      const newQty = updated[index].quantity + delta;
-      if (newQty <= 0) {
-        return updated.filter((_, i) => i !== index);
-      }
-      updated[index] = { ...updated[index], quantity: newQty };
-      return updated;
-    });
-  };
-
-  const handleRemoveFromDraft = (index: number) => {
-    setDraftItems((prev) => prev.filter((_, i) => i !== index));
-  };
-
-  // Generate sub-comanda from draft items
-  const handleGenerateSubComanda = () => {
-    if (!selectedTable) return;
-
-    let itemsToLaunch = [...draftItems];
-
-    // If draft is empty, check if user picked a product and auto-add it
-    if (itemsToLaunch.length === 0) {
-      const prod = products.find((p) => p.id === Number(selectedProductId));
-      if (prod) {
-        itemsToLaunch = [
-          {
-            id: prod.id,
-            name: prod.name,
-            price: prod.price,
-            quantity: productQty,
-          },
-        ];
-      }
-    }
-
-    if (itemsToLaunch.length === 0) {
-      alert('Selecione ao menos um produto para adicionar à comanda.');
-      return;
-    }
-
-    const newSubComandaNumber = selectedTable.subComandas.length + 1;
-    const subComandaCode = `#${selectedTable.number}-${String(
-      newSubComandaNumber
-    ).padStart(2, '0')}`;
-
-    const now = new Date();
-    const dateTimeStr =
-      now.toLocaleDateString('pt-BR') +
-      ' — ' +
-      now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-
-    const newSubComanda = {
-      code: subComandaCode,
-      dateTime: dateTimeStr,
-      items: JSON.parse(JSON.stringify(itemsToLaunch)),
-      total: itemsToLaunch.reduce((a, b) => a + b.price * b.quantity, 0),
-    };
-
-    const updatedTables = tables.map((t) => {
-      if (t.id === selectedTable.id) {
-        let updatedItems = [...t.items];
-        itemsToLaunch.forEach((newItem) => {
-          const existingIdx = updatedItems.findIndex((i) => i.id === newItem.id);
-          if (existingIdx > -1) {
-            updatedItems[existingIdx] = {
-              ...updatedItems[existingIdx],
-              quantity: updatedItems[existingIdx].quantity + newItem.quantity,
-            };
-          } else {
-            updatedItems.push({ ...newItem });
-          }
-        });
-
-        return {
-          ...t,
-          items: updatedItems,
-          subComandas: [...t.subComandas, newSubComanda],
-        };
-      }
-      return t;
-    });
-
-    onUpdateTables(updatedTables);
-    const updated = updatedTables.find((t) => t.id === selectedTable.id);
-    if (updated) setSelectedTable(updated);
-
-    // Also dispatch order to Balcão Order Stream ("Novos Pedidos")
-    const newComandaOrder: Order = {
-      id: 0,
-      dateTime: dateTimeStr,
-      origin: `Mesa ${selectedTable.number}`,
-      clientName: selectedTable.clientName,
-      items: JSON.parse(JSON.stringify(itemsToLaunch)),
-      total: itemsToLaunch.reduce((a, b) => a + b.price * b.quantity, 0),
-      status: 'Novo',
-      paymentMethod: 'PIX',
-      operator: 'Atendimento Mesa',
-      subComandaCode: subComandaCode,
-    };
-
-    onAddOrderToHistory(newComandaOrder);
-
-    // Trigger Print Sub-Comanda Receipt
-    const subHtml = generateTableSubComandaHtml(
-      selectedTable.number,
-      selectedTable.clientName,
-      subComandaCode,
-      itemsToLaunch
-    );
-
-    setPrintHtml(subHtml);
-    setPrintOrderObj(undefined); setPrintTitle(`Nova Comanda ${subComandaCode} - Mesa ${selectedTable.number}`);
-    setPrintModalOpen(true);
-
-    setDraftItems([]);
-    setProductQty(1);
-  };
-
-  // Modify quantity of item on active table
-  const handleUpdateTableItemQty = (itemIndex: number, delta: number) => {
-    if (!selectedTable) return;
-    const updatedItems = [...selectedTable.items];
-    const newQty = updatedItems[itemIndex].quantity + delta;
-
-    if (newQty <= 0) {
-      updatedItems.splice(itemIndex, 1);
-    } else {
-      updatedItems[itemIndex] = {
-        ...updatedItems[itemIndex],
-        quantity: newQty,
-      };
-    }
-
-    const updatedTables = tables.map((t) =>
-      t.id === selectedTable.id ? { ...t, items: updatedItems } : t
-    );
-
-    onUpdateTables(updatedTables);
-    const updated = updatedTables.find((t) => t.id === selectedTable.id);
-    if (updated) setSelectedTable(updated);
-  };
-
-  // Delete item from active table
-  const [deleteItemModal, setDeleteItemModal] = useState<{
-    isOpen: boolean;
-    itemIndex: number | null;
-    itemName: string;
-  }>({ isOpen: false, itemIndex: null, itemName: '' });
-
-  const handleRemoveTableItem = (itemIndex: number) => {
-    if (!selectedTable) return;
-    const itemToRemove = selectedTable.items[itemIndex];
-    if (!itemToRemove) return;
-    setDeleteItemModal({ isOpen: true, itemIndex, itemName: itemToRemove.name });
-  };
-
-  const confirmRemoveTableItem = () => {
-    if (!selectedTable || deleteItemModal.itemIndex === null) return;
-    const itemIndex = deleteItemModal.itemIndex;
-    const updatedItems = selectedTable.items.filter((_, i) => i !== itemIndex);
-    const updatedTables = tables.map((t) =>
-      t.id === selectedTable.id ? { ...t, items: updatedItems } : t
-    );
-    onUpdateTables(updatedTables);
-    const updated = updatedTables.find((t) => t.id === selectedTable.id);
-    if (updated) setSelectedTable(updated);
-    setDeleteItemModal({ isOpen: false, itemIndex: null, itemName: '' });
-  };
-
-  // Delete specific sub-comanda launched for the selected table
-  const [deleteSubModal, setDeleteSubModal] = useState<{
-    isOpen: boolean;
-    subCode: string | null;
-  }>({ isOpen: false, subCode: null });
-
-  const handleDeleteSubComanda = (subCode: string) => {
-    if (!selectedTable) return;
-    setDeleteSubModal({ isOpen: true, subCode });
-  };
-
-  const confirmDeleteSubComanda = () => {
-    if (!selectedTable || !deleteSubModal.subCode) return;
-    const subCode = deleteSubModal.subCode;
-    const targetSub = selectedTable.subComandas.find((s) => s.code === subCode);
-    if (!targetSub) return;
-
-    const updatedSubComandas = selectedTable.subComandas.filter((s) => s.code !== subCode);
-
-    // Subtract items from selectedTable.items
-    const updatedItems = [...selectedTable.items];
-    targetSub.items.forEach((subItem) => {
-      const idx = updatedItems.findIndex((i) => i.id === subItem.id);
-      if (idx > -1) {
-        if (updatedItems[idx].quantity <= subItem.quantity) {
-          updatedItems.splice(idx, 1);
-        } else {
-          updatedItems[idx] = {
-            ...updatedItems[idx],
-            quantity: updatedItems[idx].quantity - subItem.quantity,
-          };
-        }
-      }
-    });
-
-    const updatedTables = tables.map((t) =>
-      t.id === selectedTable.id
-        ? { ...t, items: updatedItems, subComandas: updatedSubComandas }
-        : t
-    );
-
-    onUpdateTables(updatedTables);
-    const updated = updatedTables.find((t) => t.id === selectedTable.id);
-    if (updated) setSelectedTable(updated);
-
-    // Cancel or remove the corresponding order in global orders
-    const targetOrigin = `Mesa ${selectedTable.number}`;
-    const toDelete = orders.find(o => o.origin === targetOrigin && o.subComandaCode === subCode);
-    if (toDelete && onDeleteOrder) {
-      onDeleteOrder(toDelete.id);
-    }
-    setDeleteSubModal({ isOpen: false, subCode: null });
-  };
 
   // Cancel order / Cancel table session completely
   const [cancelTableModal, setCancelTableModal] = useState<{
@@ -431,153 +76,82 @@ export const TableManagement: React.FC<TableManagementProps> = ({
     setCancelTableModal({ isOpen: true, reason: '' });
   };
 
-  const confirmCancelTableOrder = () => {
-    if (!selectedTable) return;
-    const cancelReason = cancelTableModal.reason.trim() || 'Cancelado pelo operador';
 
-    // Mark pending or active orders for this table as Cancelled in global orders with observation
-    const targetOrigin = `Mesa ${selectedTable.number}`;
-    const changedOrders: Order[] = [];
-    orders.forEach((o) => {
-      if (o.origin === targetOrigin && o.status !== 'Finalizado') {
-        changedOrders.push({
-          ...o,
-          status: 'Cancelado' as const,
-          obs: o.obs ? `[CANCELADO]: ${cancelReason} | ${o.obs}` : `[CANCELADO]: ${cancelReason}`,
-        });
-      }
-    });
-    if (changedOrders.length > 0) onUpdateOrders(changedOrders);
-
-    const updatedTables = tables.map((t) => {
-      if (t.id === selectedTable.id) {
-        return {
-          ...t,
-          status: 'free' as const,
-          clientName: '',
-          items: [],
-          subComandas: [],
-        };
-      }
-      return t;
-    });
-
-    onUpdateTables(updatedTables);
-    setSelectedTable(null);
-    setDraftItems([]);
-    setCancelTableModal({ isOpen: false, reason: '' });
-  };
-
-  const [checkoutError, setCheckoutError] = useState<string | null>(null);
-  const handleCloseAndPayTable = () => {
-    if (!selectedTable) return;
-    setCheckoutError(null);
-
-    const total = calculateTableTotal(selectedTable);
-    let numReceived = parseFloat(amountReceived.replace(',', '.')) || total;
-    if (paymentMethod === 'Dinheiro' && numReceived < total) {
-      setCheckoutError(
-        `O valor recebido (${formatCurrency(numReceived)}) é menor que o total da conta (${formatCurrency(total)}).`
-      );
-      return;
+  const [busy,setBusy] = useState(false)
+  const [checkoutError,setCheckoutError] = useState('')
+  const ledger = useMemo(()=>tableLedger(orders),[orders])
+  const tickets = (table:Table)=>ledger.get(table.number) ?? []
+  const calculateTableTotal = (table:Table)=>tableBalance(tickets(table))
+  const current = selectedTable ? tickets(selectedTable) : []
+  const pending = current.some(o=>o.status==='Novo')
+  function handleSelectTable(table:Table) {
+    setSelectedTable(table)
+    setClientNameInput(table.clientName || '')
+    setAmountReceived('')
+    setPaymentMethod('PIX')
+    setCheckoutError('')
+  }
+  useEffect(()=>{
+    const target = tables.find(t=>t.number===initialNumber)
+    if(target){handleSelectTable(target);onFocused()}
+    else if(selectedTable) {
+      const updated = tables.find(t=>t.id===selectedTable.id)
+      if(!updated || (updated.status==='free' && selectedTable.status==='occupied')) {
+        setSelectedTable(null)
+        setCancelTableModal({isOpen:false,reason:''})
+        setIsManualModalOpen(false)
+      } else setSelectedTable(updated)
     }
+  },[tables,initialNumber])
+  async function handleOpenTable(){
+    if(!selectedTable || busy) return
+    if(!clientNameInput.trim()) return alert('Informe o nome do cliente.')
+    setBusy(true)
+    try {
+      const {data,error}=await supabase!.from('tables').update({
+        status:'occupied',client_name:clientNameInput.trim(),opened_at:new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})
+      }).eq('id',selectedTable.id).eq('status','free').select('id').single()
+      if(error || !data) throw Error()
 
-    const changeGiven = paymentMethod === 'Dinheiro' ? numReceived - total : 0;
-
-    const targetOrigin = `Mesa ${selectedTable.number}`;
-
-    const tableNumInt = parseInt(selectedTable.number, 10);
-    const tableOrders = orders.filter((o) => {
-      if (o.status === 'Cancelado') return false;
-      const match = o.origin.match(/\d+/);
-      return match && parseInt(match[0], 10) === tableNumInt;
-    });
-
-    if (tableOrders.length > 0) {
-      const changedOrders: Order[] = [];
-      orders.forEach((o) => {
-        const match = o.origin.match(/\d+/);
-        if (match && parseInt(match[0], 10) === tableNumInt && o.status !== 'Cancelado') {
-          changedOrders.push({
-            ...o,
-            status: 'Finalizado' as const,
-            paymentMethod: paymentMethod,
-            amountReceived: paymentMethod === 'Dinheiro' ? numReceived : o.total,
-            changeGiven: changeGiven,
-          });
-        }
-      });
-      if (changedOrders.length > 0) onUpdateOrders(changedOrders);
-    } else {
-      // Fallback if no sub-comanda orders were found
-      const now = new Date();
-      const dateTimeStr =
-        now.toLocaleDateString('pt-BR') +
-        ' — ' +
-        now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-
-      const finalOrder: Order = {
-        id: 0,
-        dateTime: dateTimeStr,
-        origin: targetOrigin,
-        clientName: selectedTable.clientName,
-        items: JSON.parse(JSON.stringify(selectedTable.items)),
-        total: total,
-        status: 'Finalizado',
-        paymentMethod,
-        amountReceived: paymentMethod === 'Dinheiro' ? numReceived : total,
-        changeGiven: changeGiven,
-        operator: 'Balcão',
-      };
-
-      onAddOrderToHistory(finalOrder);
+    } catch {alert('Não foi possível abrir esta mesa. Confira a conexão e a ocupação.')}
+    finally {setBusy(false)}
+  }
+  function showPrint(title:string,html:string,order?:Order){
+    setPrintTitle(title);setPrintHtml(html);setPrintOrderObj(order);setPrintModalOpen(true)
+  }
+  function bill(table:Table,received?:number){
+    const total=calculateTableTotal(table)
+    return generateTableBillHtml({...table,items:current.flatMap(o=>o.items),
+      subComandas:current.map(o=>({...o,code:String(o.id)}))},
+      received===undefined?'EM ABERTO':paymentMethod,received,received===undefined?undefined:Math.round((received-total)*100)/100,total)
+  }
+  async function settle(cancel=false){
+    if(!selectedTable || busy) return
+    const total=calculateTableTotal(selectedTable)
+    const cash=paymentMethod==='Dinheiro'
+    const received=cash ? Number(amountReceived.trim().replace(',','.')) : total
+    if(!cancel && (pending || !total)) return setCheckoutError('Aceite ou cancele os pedidos pendentes antes de receber.')
+    if(!cancel && cash && (!/^\d+([,.]\d{1,2})?$/.test(amountReceived.trim()) || received<total))
+      return setCheckoutError('Informe o valor recebido em dinheiro, igual ou superior à conta.')
+    if(!cancel && !window.confirm('Confirma o recebimento de '+formatCurrency(total)+' em '+paymentMethod+' na mesa '+selectedTable.number+'?')) return
+    setBusy(true)
+    setCheckoutError('')
+    try {
+      const {error,data}=await supabase!.rpc('settle_table',{
+        p_id:selectedTable.id,p_ids:current.map(o=>o.id).sort((a,b)=>a-b),
+        p_total:total,p_method:paymentMethod,p_received:cancel?0:received,
+        p_cancel:cancel?(cancelTableModal.reason.trim()||'Cancelado pelo operador'):null
+      })
+      if(error || data!==true) throw Error()
+      setSelectedTable(null)
+      if(!cancel) showPrint('Conta paga • Mesa '+selectedTable.number,bill(selectedTable,received))
+    } catch {
+      setCheckoutError('Operação sem confirmação. Confira a conexão, os pedidos e o saldo antes de tentar novamente.')
+    } finally {
+      setBusy(false)
+      setCancelTableModal({isOpen:false,reason:''})
     }
-
-    // Print Consolidated Bill Receipt
-    const itemsForBill = selectedTable.items && selectedTable.items.length > 0
-      ? selectedTable.items
-      : tableOrders.flatMap((o) => o.items);
-
-    const tableForBill = {
-      ...selectedTable,
-      items: itemsForBill,
-    };
-
-    const billHtml = generateTableBillHtml(
-      tableForBill,
-      paymentMethod,
-      paymentMethod === 'Dinheiro' ? numReceived : total,
-      changeGiven
-    );
-
-    setPrintHtml(billHtml);
-    setPrintOrderObj(undefined); setPrintTitle(`Conta Final - Mesa ${selectedTable.number}`);
-    setPrintModalOpen(true);
-
-    // Free the table
-    const updatedTables = tables.map((t) => {
-      if (t.id === selectedTable.id) {
-        return {
-          ...t,
-          status: 'free' as const,
-          clientName: '',
-          items: [],
-          subComandas: [],
-          billRequested: false,
-          billRequestedAt: undefined,
-        };
-      }
-      return t;
-    });
-
-    // Clear bill requested in DB
-    clearTableBillRequestInDb(selectedTable.id);
-
-    onUpdateTables(updatedTables);
-    setSelectedTable(null);
-    setDraftItems([]);
-  };
-
+  }
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -586,7 +160,7 @@ export const TableManagement: React.FC<TableManagementProps> = ({
           <Armchair className="w-7 h-7 text-[#dc2626]" /> Mapa de Mesas & Comandas
         </h2>
         <p className="text-xs text-neutral-400 mt-1">
-          Gerencie o atendimento presencial, abra comandas com rascunho por pedido e emita a conta consolidada.
+          Gerencie o atendimento presencial, acompanhe cada pedido e emita a conta consolidada.
         </p>
       </div>
 
@@ -606,7 +180,7 @@ export const TableManagement: React.FC<TableManagementProps> = ({
               <div
                 key={table.id}
                 onClick={() => handleSelectTable(table)}
-                className={`aspect-square rounded-2xl p-4 flex flex-col justify-between cursor-pointer active:scale-95 transition-all shadow-xl relative overflow-hidden ${
+                className={`min-h-32 rounded-2xl p-4 flex flex-col justify-between cursor-pointer active:scale-95 transition-all shadow-xl relative overflow-hidden ${
                   isBillRequested
                     ? 'bg-gradient-to-br from-amber-500 via-red-600 to-amber-600 text-white ring-4 ring-yellow-400 border-2 border-yellow-300 animate-pulse shadow-[0_0_30px_rgba(234,179,8,0.9)]'
                     : isOccupied
@@ -680,7 +254,7 @@ export const TableManagement: React.FC<TableManagementProps> = ({
                 )}
               </div>
               <button
-                onClick={() => setSelectedTable(null)}
+                disabled={busy} onClick={() => setSelectedTable(null)}
                 className="bg-[#1a1a1a] p-2 rounded-xl border border-[#333] text-neutral-400 hover:text-white"
               >
                 <X className="w-5 h-5" />
@@ -707,7 +281,7 @@ export const TableManagement: React.FC<TableManagementProps> = ({
                   />
                 </div>
                 <button
-                  onClick={handleOpenTable}
+                  disabled={busy} onClick={handleOpenTable}
                   className="w-full bg-emerald-600 hover:bg-emerald-500 text-white py-3 rounded-xl text-xs font-black uppercase tracking-wider transition flex items-center justify-center gap-2 shadow-lg"
                 >
                   <UserCheck className="w-4 h-4" /> Iniciar Atendimento na Mesa {selectedTable.number}
@@ -728,14 +302,7 @@ export const TableManagement: React.FC<TableManagementProps> = ({
                       Comandas Geradas
                     </span>
                     <strong className="text-[#fbbf24] text-sm">
-                      {Math.max(
-                        selectedTable.subComandas?.length || 0,
-                        orders.filter((o) => {
-                          if (o.status === 'Finalizado' || o.status === 'Cancelado' || o.status === 'Arquivado') return false;
-                          const match = o.origin.match(/\d+/);
-                          return match && parseInt(match[0], 10) === parseInt(selectedTable.number, 10);
-                        }).length
-                      )} comanda(s)
+                      {current.length} comanda(s)
                     </strong>
                   </div>
                 </div>
@@ -780,134 +347,31 @@ export const TableManagement: React.FC<TableManagementProps> = ({
                   </button>
                 </div>
 
-                {/* Section 2: Consolidated Item History */}
-                <div className="space-y-2">
-                  <div className="flex justify-between items-center">
-                    <span className="text-xs font-black uppercase tracking-wider text-neutral-300">
-                      📋 Consumo Consolidado da Mesa
-                    </span>
-                    <span className="text-xs font-black text-[#fbbf24]">
-                      Total: {formatCurrency(calculateTableTotal(selectedTable))}
-                    </span>
-                  </div>
 
-                  {(() => {
-                    const activeOrdersForTable = orders.filter((o) => {
-                      if (o.status === 'Finalizado' || o.status === 'Cancelado' || o.status === 'Arquivado') return false;
-                      const match = o.origin.match(/\d+/);
-                      return match && parseInt(match[0], 10) === parseInt(selectedTable.number, 10);
-                    });
-                    const itemsToRender = selectedTable.items && selectedTable.items.length > 0
-                      ? selectedTable.items
-                      : activeOrdersForTable.flatMap((o) => o.items);
-
-                    return (
-                      <div className="max-h-40 overflow-y-auto space-y-2 pr-1 text-xs">
-                        {itemsToRender.map((item, idx) => (
-                          <div
-                            key={idx}
-                            className="flex justify-between items-center bg-[#1a1a1a] p-2.5 rounded-xl border border-[#262626]"
-                          >
-                            <div className="flex-1 pr-2">
-                              <span className="font-bold text-white block">{item.name}</span>
-                              <span className="text-[10px] text-neutral-500">
-                                {formatCurrency(item.price)} x {item.quantity} = {formatCurrency(item.price * item.quantity)}
-                              </span>
-                            </div>
-
-                            <div className="flex items-center gap-2">
-                              <div className="flex items-center bg-[#121212] border border-[#333] rounded-lg px-1">
-                                <button
-                                  type="button"
-                                  onClick={() => handleUpdateTableItemQty(idx, -1)}
-                                  className="px-1.5 py-0.5 text-neutral-400 hover:text-white font-bold text-xs"
-                                  title="Diminuir Quantidade"
-                                >
-                                  -
-                                </button>
-                                <span className="px-1.5 text-xs font-black text-white">{item.quantity}</span>
-                                <button
-                                  type="button"
-                                  onClick={() => handleUpdateTableItemQty(idx, 1)}
-                                  className="px-1.5 py-0.5 text-neutral-400 hover:text-white font-bold text-xs"
-                                  title="Aumentar Quantidade"
-                                >
-                                  +
-                                </button>
-                              </div>
-
-                              <button
-                                type="button"
-                                onClick={() => handleRemoveTableItem(idx)}
-                                className="text-neutral-500 hover:text-red-500 p-1 transition"
-                                title="Excluir Item da Mesa"
-                              >
-                                <Trash2 className="w-4 h-4" />
-                              </button>
-                            </div>
-                          </div>
-                        ))}
-
-                        {itemsToRender.length === 0 && (
-                          <p className="text-center text-neutral-500 py-4 text-xs bg-[#1a1a1a] rounded-xl border border-[#262626]">
-                            Nenhum item lançado para esta mesa ainda.
-                          </p>
-                        )}
-                      </div>
-                    );
-                  })()}
+                <div className="space-y-3">
+                  {current.map(order=><article key={order.id} className="rounded-xl bg-neutral-900 p-3 space-y-2 text-sm">
+                    <div className="flex flex-wrap justify-between font-bold"><span>Pedido #{order.id}</span><span>{formatCurrency(order.total)}</span></div>
+                    <p className="text-xs text-neutral-400">{order.dateTime} · {order.clientName} · {order.status}</p>
+                    {order.items.map((item,i)=><div key={i}>{item.quantity} × {item.name}
+                      {item.addons?.map((a,j)=><small key={j} className="block text-neutral-300">+ {a.quantity} × {a.name}</small>)}
+                    </div>)}
+                    {order.obs && <p>{order.obs}</p>}
+                    <div className="flex flex-wrap gap-3">
+                      {order.status==='Novo' ?
+                        <button className="text-amber-300" onClick={()=>acceptOrder(order,false)}>Aceitar e imprimir</button> :
+                        <button onClick={()=>showPrint('Comanda '+order.id,generateOrderReceiptHtml(order),order)}>Reimprimir comanda</button>}
+                      <button className="text-red-400" onClick={()=>{
+                        const reason=window.prompt('Motivo do cancelamento do pedido #'+order.id)
+                        if(reason?.trim()) onDeleteOrder?.(order.id,reason.trim())
+                      }}>Cancelar pedido</button>
+                    </div>
+                  </article>)}
+                  {checkoutError && <p role="alert" className="text-red-300">{checkoutError}</p>}
+                  {pending && <p className="text-amber-300">Aceite ou cancele os novos pedidos para fechar a conta.</p>}
+                  {!pending && current.length>0 && <button className="text-amber-300" onClick={()=>showPrint('Conferência da mesa',bill(selectedTable))}>Imprimir conta em aberto</button>}
                 </div>
-
-                {/* Section 2.5: Sub-Comandas Geradas */}
-                {selectedTable.subComandas.length > 0 && (
-                  <div className="space-y-2 pt-3 border-t border-[#262626]">
-                    <div className="flex justify-between items-center">
-                      <span className="text-xs font-black uppercase tracking-wider text-neutral-300 flex items-center gap-1.5">
-                        🧾 Comandas Lançadas ({selectedTable.subComandas.length})
-                      </span>
-                    </div>
-
-                    <div className="max-h-48 overflow-y-auto space-y-2 pr-1 text-xs">
-                      {selectedTable.subComandas.map((sub, sIdx) => (
-                        <div
-                          key={sIdx}
-                          className="bg-[#1a1a1a] p-3 rounded-xl border border-[#262626] space-y-2"
-                        >
-                          <div className="flex justify-between items-center">
-                            <span className="font-black text-[#fbbf24] text-xs">{sub.code}</span>
-                            <div className="flex items-center gap-2">
-                              <span className="text-[10px] text-neutral-500">{sub.dateTime}</span>
-                              <button
-                                type="button"
-                                onClick={() => handleDeleteSubComanda(sub.code)}
-                                className="bg-red-950/60 hover:bg-red-900 text-red-400 p-1 px-2 rounded-lg text-[10px] flex items-center gap-1 font-bold border border-red-800/50 transition active:scale-95"
-                                title="Excluir Comanda e Pedido Correspondente"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" /> Excluir Comanda
-                              </button>
-                            </div>
-                          </div>
-
-                          <div className="text-[11px] text-neutral-300 bg-[#121212] p-2 rounded-lg space-y-1">
-                            {sub.items.map((it, itIdx) => (
-                              <div key={itIdx} className="flex justify-between text-[11px]">
-                                <span>{it.quantity}x {it.name}</span>
-                                <span className="text-neutral-500 font-mono">{formatCurrency(it.price * it.quantity)}</span>
-                              </div>
-                            ))}
-                            <div className="flex justify-between text-[11px] font-bold text-white pt-1 border-t border-[#222]">
-                              <span>Total Comanda:</span>
-                              <span className="text-[#fbbf24]">{formatCurrency(sub.total)}</span>
-                            </div>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
                 {/* Section 3: Closing Table & Payment */}
-                {(selectedTable.items.length > 0 || calculateTableTotal(selectedTable) > 0) && (
+                {(calculateTableTotal(selectedTable) > 0) && (
                   <div className="border-t border-[#222] pt-4 space-y-3">
                     <span className="block text-xs font-black uppercase tracking-wider text-neutral-300">
                       💳 Fechamento de Conta & Pagamento
@@ -968,7 +432,7 @@ export const TableManagement: React.FC<TableManagementProps> = ({
 
                     <button
                       type="button"
-                      onClick={handleCloseAndPayTable}
+                      disabled={busy || pending} onClick={()=>settle()}
                       className="w-full bg-emerald-600 hover:bg-emerald-500 text-white py-3 rounded-xl text-xs font-black uppercase tracking-widest transition shadow-lg flex items-center justify-center gap-2 active:scale-95"
                     >
                       <Receipt className="w-4 h-4" /> Confirmar Pagamento & Liberar Mesa {selectedTable.number}
@@ -980,7 +444,7 @@ export const TableManagement: React.FC<TableManagementProps> = ({
                 <div className="border-t border-[#222] pt-3">
                   <button
                     type="button"
-                    onClick={handleCancelTableOrder}
+                    disabled={busy} onClick={handleCancelTableOrder}
                     className="w-full bg-red-950/40 hover:bg-red-900/60 text-red-400 hover:text-red-200 border border-red-800/60 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider transition flex items-center justify-center gap-2"
                   >
                     <XCircle className="w-4 h-4" /> Cancelar Pedido / Atendimento da Mesa {selectedTable.number}
@@ -1044,7 +508,7 @@ export const TableManagement: React.FC<TableManagementProps> = ({
               </button>
               <button
                 type="button"
-                onClick={confirmCancelTableOrder}
+                disabled={busy} onClick={()=>settle(true)}
                 className="w-1/2 bg-red-600 hover:bg-red-700 text-white py-2.5 rounded-xl text-xs font-black uppercase transition shadow-lg shadow-red-900/30 flex items-center justify-center gap-1.5"
               >
                 <Trash2 className="w-4 h-4" /> Confirmar Cancelamento
@@ -1053,69 +517,9 @@ export const TableManagement: React.FC<TableManagementProps> = ({
           </div>
         </div>
       )}
-
-      {/* Modal 2: Delete Item Modal */}
-      {deleteItemModal.isOpen && (
-        <div className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 z-50 no-print">
-          <div className="bg-neutral-900 border border-neutral-800 w-full max-w-sm rounded-2xl p-6 shadow-2xl space-y-4">
-            <h3 className="text-sm font-black uppercase text-red-500 flex items-center gap-2">
-              <Trash2 className="w-5 h-5" /> Remover Item da Mesa
-            </h3>
-            <p className="text-xs text-neutral-300">
-              Deseja remover o item <strong className="text-white">"{deleteItemModal.itemName}"</strong> da mesa?
-            </p>
-            <div className="flex gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setDeleteItemModal({ isOpen: false, itemIndex: null, itemName: '' })}
-                className="w-1/2 bg-neutral-800 text-neutral-300 py-2 rounded-xl text-xs font-bold hover:bg-neutral-700 transition"
-              >
-                Cancelar
-              </button>
-              <button
-                type="button"
-                onClick={confirmRemoveTableItem}
-                className="w-1/2 bg-red-600 hover:bg-red-700 text-white py-2 rounded-xl text-xs font-black uppercase transition"
-              >
-                Remover
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Modal 3: Delete Sub-Comanda Modal */}
-      {deleteSubModal.isOpen && (
-        <div className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 z-50 no-print">
-          <div className="bg-neutral-900 border border-neutral-800 w-full max-w-sm rounded-2xl p-6 shadow-2xl space-y-4">
-            <h3 className="text-sm font-black uppercase text-red-500 flex items-center gap-2">
-              <Trash2 className="w-5 h-5" /> Deletar Comanda
-            </h3>
-            <p className="text-xs text-neutral-300">
-              Deseja deletar a Comanda <strong className="text-amber-400 font-mono">{deleteSubModal.subCode}</strong> da mesa? Isso cancelará os itens lançados nesta comanda.
-            </p>
-            <div className="flex gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setDeleteSubModal({ isOpen: false, subCode: null })}
-                className="w-1/2 bg-neutral-800 text-neutral-300 py-2 rounded-xl text-xs font-bold hover:bg-neutral-700 transition"
-              >
-                Cancelar
-              </button>
-              <button
-                type="button"
-                onClick={confirmDeleteSubComanda}
-                className="w-1/2 bg-red-600 hover:bg-red-700 text-white py-2 rounded-xl text-xs font-black uppercase transition"
-              >
-                Deletar
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
       {/* Manual Order (Cardápio) Modal */}
       <ManualOrderModal
+        key={manualModalTable?.id ?? 'closed'}
         isOpen={isManualModalOpen}
         onClose={() => {
           setIsManualModalOpen(false);
@@ -1124,9 +528,8 @@ export const TableManagement: React.FC<TableManagementProps> = ({
         products={products}
         categories={categories}
         initialOrigin={manualModalTable ? `Mesa ${manualModalTable.number}` : (selectedTable ? `Mesa ${selectedTable.number}` : undefined)}
-        initialClientName={manualModalTable ? (manualModalTable.clientName || '') : (selectedTable ? (selectedTable.clientName || '') : undefined)}
-        tableOptions={tables.map((t) => `Mesa ${t.number}`)}
-        onSubmitOrder={handleManualOrderFromModal}
+        initialClientName={manualModalTable?.clientName}
+        onSubmitOrder={onAddOrderToHistory}
       />
     </div>
   );

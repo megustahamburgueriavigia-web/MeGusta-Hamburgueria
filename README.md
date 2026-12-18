@@ -53,3 +53,9 @@ A proteção de reenvio no banco depende da migração e do mesmo identificador 
 - Com PostgreSQL 17 em um cluster descartável vazio, porta 5432, socket privado em /tmp, wal_level=logical e max_connections de pelo menos 110, execute `node tests/load-local.cjs /tmp/diretorio-do-socket` com o pacote pg disponível. O teste cria papéis e dados sintéticos e simula funções do Auth. Nunca use o banco da loja.
 - Com Playwright para Python e Chromium instalados, sirva dist com `python -m http.server 4184 --bind 127.0.0.1 -d dist` e rode `python tests/menu-load.py`. Execute também `python tests/realtime.py` para validar o painel e o cardápio juntos. As respostas de rede são simuladas.
 - O limite operacional depende do plano, recursos do banco, latência, tamanho do histórico e dispositivos. Monitore conexões, erros 429 e 5xx, latência e atrasos do Realtime antes de ampliar o tráfego.
+
+## Consumo por mesa
+
+Em Balcão → Mesas, abra a mesa ocupada para conferir os pedidos ativos e lançar uma nova comanda no Cardápio Visual. O aceite de um pedido digital e o lançamento manual imprimem apenas aquela comanda. A solicitação de conta pelo QR exige um pedido ativo daquele navegador. O atendente também pode fechar diretamente, após verificar o recebimento. Se houver pedido novo, aceite ou cancele antes de fechar. A conta é liquidada por uma forma de pagamento. Em dinheiro, informe o valor recebido.
+
+Aplique a migração 20261221120000_table_checkout.sql antes de atualizar os painéis. Para testes, execute tests/table-local.cjs em outro cluster vazio seguindo as instruções de concorrência. Execute python tests/table-ui.py com a versão compilada na porta 4184 para simular o atendimento móvel.

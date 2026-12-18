@@ -302,7 +302,7 @@ export class PrinterService {
     pushBytes(ALIGN_LEFT);
     pushLine(justifyLeftRight(`PEDIDO #${padOrderId(order.id)}`, order.origin));
     if (order.protocol) pushLine(`Protocolo: ${order.protocol}`);
-    if (order.paid) pushLine(`*** PAGO VIA PIX ***`);
+    if (order.paid) pushLine(`*** PAGO VIA ${order.paymentMethod.toUpperCase()} ***`);
     pushLine(`Data/Hora: ${order.dateTime}`);
     pushLine(`Cliente: ${order.clientName.toUpperCase()}`);
     if ((order as any).customerPhone) pushLine(`Tel: ${(order as any).customerPhone}`);

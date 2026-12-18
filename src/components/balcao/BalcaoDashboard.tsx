@@ -1,3 +1,4 @@
+import {tableBalance, tableLedger} from '../../lib/tableOrders'
 import {acceptOrder} from '../../lib/orderAcceptance';
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { Category, Order, OrderStatus, Product, PixConfig, Entregador, Table, PaymentMethod } from '../../types';
@@ -27,7 +28,7 @@ import {
   Bell,
 } from 'lucide-react';
 
-import { formatCurrency, generateOrderReceiptHtml, padOrderId, generateTableBillHtml } from '../../lib/printer';
+import { formatCurrency, generateOrderReceiptHtml, padOrderId } from '../../lib/printer';
 import { playNewOrderChime } from '../../lib/audioAlert';
 import { ManualOrderModal } from './ManualOrderModal';
 import { PrintReceiptModal } from '../PrintReceiptModal';
@@ -47,10 +48,10 @@ interface BalcaoDashboardProps {
   categories?: Category[];
   pixConfig: PixConfig | null;
   tables?: Table[];
-  onUpdateTables?: (tables: Table[]) => void;
+
   onUpdateOrderStatus: (orderId: number, nextStatus: OrderStatus) => void;
   onAddManualOrder: (newOrder: Order) => Promise<Order | void>;
-  onNavigateToTables: () => void;
+  onNavigateToTables: (number?: string) => void;
   onDeleteOrder?: (orderId: number, reason?: string) => void;
   onUpdateOrders?: (orders: Order | Order[]) => void;
   entregadores: Entregador[];
@@ -66,7 +67,7 @@ export const BalcaoDashboard: React.FC<BalcaoDashboardProps> = ({
   categories = [],
   pixConfig,
   tables = [],
-  onUpdateTables,
+
   onUpdateOrderStatus,
   onAddManualOrder,
   onNavigateToTables,
@@ -105,80 +106,6 @@ export const BalcaoDashboard: React.FC<BalcaoDashboardProps> = ({
     order: null,
     selectedEntregadorId: '',
   });
-
-  // Table payment / checkout modal state for receiving payment and giving baixa
-  const [tablePaymentModal, setTablePaymentModal] = useState<{
-    isOpen: boolean;
-    order: Order | null;
-    table: Table | null;
-    paymentMethod: PaymentMethod;
-    amountReceived: string;
-  }>({
-    isOpen: false,
-    order: null,
-    table: null,
-    paymentMethod: 'PIX',
-    amountReceived: '',
-  });
-
-  const handleConfirmTablePayment = () => {
-    const { order, table, paymentMethod, amountReceived } = tablePaymentModal;
-    if (!order) return;
-
-    const total = order.total;
-    const numReceived = parseFloat(amountReceived.replace(',', '.')) || total;
-    const changeGiven = paymentMethod === 'Dinheiro' && numReceived > total ? numReceived - total : 0;
-
-    const updatedOrder: Order = {
-      ...order,
-      status: 'Finalizado' as OrderStatus,
-      paid: true,
-      paymentMethod,
-      amountReceived: paymentMethod === 'Dinheiro' ? numReceived : total,
-      changeGiven,
-    };
-
-    onUpdateOrderStatus(order.id, 'Finalizado');
-    if (onUpdateOrders) {
-      onUpdateOrders(updatedOrder);
-    }
-
-    // Print final bill
-    const tableForBill = table || {
-      id: order.id,
-      number: order.origin.replace(/\D/g, '') || '01',
-      status: 'free' as const,
-      clientName: order.clientName,
-      items: order.items,
-      subComandas: [],
-    };
-    const billHtml = generateTableBillHtml(tableForBill as Table, paymentMethod, numReceived, changeGiven);
-    setPrintHtml(billHtml);
-    setPrintOrderObj(undefined);
-    setPrintTitle(`Conta Final - ${order.origin}`);
-    setPrintModalOpen(true);
-
-    // Free table in tables state & Firestore if tables & onUpdateTables provided
-    if (table && tables && onUpdateTables) {
-      const updatedTables = tables.map((t) => {
-        if (t.id === table.id || t.number === table.number) {
-          return {
-            ...t,
-            status: 'free' as const,
-            clientName: '',
-            items: [],
-            subComandas: [],
-            billRequested: false,
-            billRequestedAt: undefined,
-          };
-        }
-        return t;
-      });
-      onUpdateTables(updatedTables);
-    }
-
-    setTablePaymentModal({ isOpen: false, order: null, table: null, paymentMethod: 'PIX', amountReceived: '' });
-  };
 
   const handleMarkDeliveredToTable = (order: Order) => {
     const updated = {
@@ -301,41 +228,10 @@ export const BalcaoDashboard: React.FC<BalcaoDashboardProps> = ({
     );
   }, [orders, searchTerm]);
 
-  // Consolidar comandas ativas de mesma mesa em um único card com valor total somado
-  const consolidatedOrders = useMemo(() => {
-    const list: Order[] = [];
-    const tableOrdersMap = new Map<number, Order>();
-
-    for (const order of filteredOrders) {
-      const isTable = order.origin.startsWith('Mesa');
-      const tableMatch = isTable ? order.origin.match(/\d+/) : null;
-      const tableNum = tableMatch ? parseInt(tableMatch[0], 10) : null;
-      const isActive =
-        order.status !== 'Finalizado' &&
-        order.status !== 'Cancelado' &&
-        order.status !== 'Arquivado';
-
-      if (tableNum && isActive && order.status !== 'Novo' && !order.clientDeviceToken) {
-        if (!tableOrdersMap.has(tableNum)) {
-          const cloned: Order = { ...order, items: [...order.items] };
-          tableOrdersMap.set(tableNum, cloned);
-          list.push(cloned);
-        } else {
-          const existing = tableOrdersMap.get(tableNum)!;
-          existing.total += order.total;
-          existing.items.push(...order.items);
-          if (order.subComandaCode) existing.subComandaCode = order.subComandaCode;
-        }
-      } else {
-        list.push(order);
-      }
-    }
-    return list;
-  }, [filteredOrders]);
-
+  const ledger = useMemo(()=>tableLedger(orders),[orders])
   const queues = useMemo(() => {
     const groups = new Map<string,Order[]>();
-    for (const order of consolidatedOrders) {
+    for (const order of filteredOrders) {
       const key = order.status==='Saiu para Entrega' || (order.status==='Finalizado' && !order.paid)
         ? 'saida' : order.status;
       if (!['Novo','Em Preparação','Pronto','saida'].includes(key)) continue;
@@ -344,7 +240,7 @@ export const BalcaoDashboard: React.FC<BalcaoDashboardProps> = ({
     }
     groups.forEach(list=>list.sort((a,b)=>a.id-b.id));
     return groups;
-  }, [consolidatedOrders]);
+  }, [filteredOrders]);
   const [limits,setLimits] = useState<Record<string,number>>({});
   const getOrdersByStatus = (status:string) => queues.get(status) || [];
   const countByStatus = (status:string) => getOrdersByStatus(status).length;
@@ -414,6 +310,7 @@ export const BalcaoDashboard: React.FC<BalcaoDashboardProps> = ({
   const handleAdvanceStatus = (order: Order) => {
     let nextStatus: OrderStatus = order.status;
     if (order.status === 'Novo') {
+      if (order.origin.startsWith('Mesa ')) return void acceptOrder(order,false);
       setAcceptModalOpen({ isOpen: true, order });
       return;
     } else if (order.status === 'Em Preparação') {
@@ -463,15 +360,7 @@ export const BalcaoDashboard: React.FC<BalcaoDashboardProps> = ({
         }
       } else {
         if (order.origin.toLowerCase().includes('mesa')) {
-          const tableNum = order.origin.replace(/\D/g, '');
-          const matchedTable = tables.find(t => t.number.replace(/\D/g, '') === tableNum || t.number === tableNum || t.name === order.origin);
-          setTablePaymentModal({
-            isOpen: true,
-            order,
-            table: matchedTable || null,
-            paymentMethod: 'PIX',
-            amountReceived: '',
-          });
+          onNavigateToTables(order.origin.slice(5));
           return;
         }
         nextStatus = 'Finalizado';
@@ -549,11 +438,6 @@ export const BalcaoDashboard: React.FC<BalcaoDashboardProps> = ({
     });
   };
 
-  const handleMarkAsPaid = (order: Order) => {
-    if (onUpdateOrders) {
-      onUpdateOrders({ ...order, paid: true });
-    }
-  };
 
   const confirmAcceptOrder = (order: Order, isPaid: boolean) => {
     setAcceptModalOpen({isOpen:false,order:null});
@@ -579,6 +463,21 @@ export const BalcaoDashboard: React.FC<BalcaoDashboardProps> = ({
           {storeBusy ? 'Salvando…' : !storeReady ? 'Aguarde…' : storeOpen ? 'Desligar pedidos' : 'Ligar pedidos'}
         </button>
       </section>
+      {tables.some(t=>t.status==='occupied') && (
+        <section className="mb-4 space-y-2">
+          <h2 className="font-bold">Mesas ocupadas</h2>
+          <div className="flex flex-wrap gap-2">
+            {tables.filter(t=>t.status==='occupied').map(t=>{
+              const tickets = ledger.get(t.number) ?? []
+              return <button key={t.id} onClick={()=>onNavigateToTables(t.number)}
+                className={`rounded-xl p-3 text-left text-sm font-bold ${t.billRequested?'bg-amber-400 text-black':'bg-neutral-800 text-white'}`}>
+                Mesa {t.number} · {formatCurrency(tableBalance(tickets))}
+                <span className="block text-xs">{t.billRequested?'Conta solicitada':tickets.length+' pedido(s)'}</span>
+              </button>
+            })}
+          </div>
+        </section>
+      )}
       {/* Top Controls Bar */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-[#121212] border border-[#222] p-6 rounded-3xl shadow-2xl">
         <div>
@@ -621,7 +520,7 @@ export const BalcaoDashboard: React.FC<BalcaoDashboardProps> = ({
           </button>
 
           <button
-            onClick={onNavigateToTables}
+            onClick={() => onNavigateToTables()}
             className="flex-1 sm:flex-initial bg-[#1a1a1a] hover:bg-neutral-800 text-white px-4 py-3 rounded-xl text-xs font-bold transition flex items-center justify-center gap-2 border border-[#333]">
             <Armchair className="w-4 h-4 text-[#fbbf24]" /> Mesas
           </button>
@@ -1381,13 +1280,7 @@ export const BalcaoDashboard: React.FC<BalcaoDashboardProps> = ({
                                 <button
                                   type="button"
                                   onClick={() => {
-                                    setTablePaymentModal({
-                                      isOpen: true,
-                                      order,
-                                      table: matchedTable || null,
-                                      paymentMethod: 'PIX',
-                                      amountReceived: '',
-                                    });
+                                    onNavigateToTables(order.origin.slice(5));
                                   }}
                                   className="flex-grow bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black py-2 px-2.5 rounded-xl transition flex items-center justify-center gap-1.5 cursor-pointer shadow-lg shadow-emerald-950/60 animate-pulse border border-emerald-400"
                                 >
@@ -1409,13 +1302,7 @@ export const BalcaoDashboard: React.FC<BalcaoDashboardProps> = ({
                                 <button
                                   type="button"
                                   onClick={() => {
-                                    setTablePaymentModal({
-                                      isOpen: true,
-                                      order,
-                                      table: matchedTable || null,
-                                      paymentMethod: 'PIX',
-                                      amountReceived: '',
-                                    });
+                                    onNavigateToTables(order.origin.slice(5));
                                   }}
                                   className="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-black py-2 px-2 rounded-xl transition flex items-center justify-center gap-1 cursor-pointer shadow-md shadow-emerald-950/40"
                                   title="Receber pagamento da mesa e dar baixa"
@@ -1645,6 +1532,7 @@ export const BalcaoDashboard: React.FC<BalcaoDashboardProps> = ({
       
       {activeTab === 'pedidos-recebidos' && (
         <PedidosRecebidosPanel
+          onOpenTable={onNavigateToTables}
           orders={orders}
           pixConfig={pixConfig}
           onUpdateOrders={onUpdateOrders}
@@ -1671,6 +1559,7 @@ export const BalcaoDashboard: React.FC<BalcaoDashboardProps> = ({
         onClose={() => setIsManualModalOpen(false)}
         products={products}
         categories={categories}
+        tableOptions={tables.map(t=>"Mesa "+t.number)}
         onSubmitOrder={onAddManualOrder}
       />
 
@@ -1946,139 +1835,6 @@ export const BalcaoDashboard: React.FC<BalcaoDashboardProps> = ({
         </div>
       )}
 
-      {/* Table Payment & Baixa Modal */}
-      {tablePaymentModal.isOpen && tablePaymentModal.order && (
-        <div className="fixed inset-0 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4 z-50">
-          <div className="bg-neutral-900 border border-emerald-500/30 w-full max-w-md rounded-3xl p-6 space-y-5 shadow-2xl">
-            <div className="flex items-center justify-between pb-2 border-b border-neutral-800">
-              <div className="flex items-center gap-2">
-                <span className="p-2 rounded-xl bg-emerald-500/20 text-emerald-400">
-                  <DollarSign className="w-5 h-5" />
-                </span>
-                <div>
-                  <h3 className="text-base font-black text-white uppercase tracking-tight">
-                    Receber Pagamento & Baixa
-                  </h3>
-                  <p className="text-xs text-neutral-400">
-                    {tablePaymentModal.order.origin} • Cliente: <strong className="text-neutral-200">{tablePaymentModal.order.clientName}</strong>
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setTablePaymentModal({ isOpen: false, order: null, table: null, paymentMethod: 'PIX', amountReceived: '' })}
-                className="text-neutral-400 hover:text-white p-1 rounded-lg"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            {/* Total Banner */}
-            <div className="bg-neutral-950 p-4 rounded-2xl border border-neutral-800 flex justify-between items-center">
-              <span className="text-xs font-bold uppercase text-neutral-400">Total a Receber:</span>
-              <span className="text-2xl font-black text-emerald-400 font-mono">
-                {formatCurrency(tablePaymentModal.order.total)}
-              </span>
-            </div>
-
-            {/* Payment Method Selector */}
-            <div className="space-y-2">
-              <label className="text-[10px] font-bold text-neutral-400 uppercase block">
-                Forma de Pagamento
-              </label>
-              <div className="grid grid-cols-2 gap-2">
-                {(['PIX', 'Dinheiro', 'Cartão de Débito', 'Cartão de Crédito'] as PaymentMethod[]).map((method) => (
-                  <button
-                    key={method}
-                    type="button"
-                    onClick={() => setTablePaymentModal(prev => ({ ...prev, paymentMethod: method }))}
-                    className={`py-2 px-3 rounded-xl text-xs font-black uppercase transition border cursor-pointer ${
-                      tablePaymentModal.paymentMethod === method
-                        ? 'bg-emerald-600 text-white border-emerald-500 shadow-md shadow-emerald-950/40'
-                        : 'bg-neutral-950 text-neutral-300 border-neutral-800 hover:border-neutral-700'
-                    }`}
-                  >
-                    {method}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Cash details if Dinheiro */}
-            {tablePaymentModal.paymentMethod === 'Dinheiro' && (
-              <div className="space-y-3 bg-neutral-950/80 p-3.5 rounded-2xl border border-neutral-800">
-                <div className="flex justify-between items-center">
-                  <label className="text-[10px] font-bold text-neutral-400 uppercase">
-                    Valor Recebido em Dinheiro:
-                  </label>
-                  {(() => {
-                    const total = tablePaymentModal.order.total;
-                    const rec = parseFloat(tablePaymentModal.amountReceived.replace(',', '.')) || 0;
-                    const troco = rec > total ? rec - total : 0;
-                    return (
-                      <span className="text-xs font-black text-amber-400 font-mono">
-                        Troco: {formatCurrency(troco)}
-                      </span>
-                    );
-                  })()}
-                </div>
-
-                <div className="relative">
-                  <span className="absolute left-3 top-2.5 text-neutral-400 text-xs font-bold font-mono">R$</span>
-                  <input
-                    type="text"
-                    inputMode="decimal"
-                    placeholder={tablePaymentModal.order.total.toFixed(2).replace('.', ',')}
-                    value={tablePaymentModal.amountReceived}
-                    onChange={(e) => setTablePaymentModal(prev => ({ ...prev, amountReceived: e.target.value }))}
-                    className="w-full bg-neutral-900 border border-neutral-700 rounded-xl pl-9 pr-3 py-2 text-sm text-white font-mono font-bold focus:outline-none focus:border-emerald-500"
-                  />
-                </div>
-
-                <div className="flex gap-1.5 flex-wrap">
-                  <button
-                    type="button"
-                    onClick={() => setTablePaymentModal(prev => ({ ...prev, amountReceived: tablePaymentModal.order!.total.toFixed(2).replace('.', ',') }))}
-                    className="text-[10px] font-bold bg-neutral-800 hover:bg-neutral-700 text-neutral-300 px-2 py-1 rounded-lg border border-neutral-700 cursor-pointer"
-                  >
-                    Valor Exato
-                  </button>
-                  {[50, 100, 150, 200].map(val => (
-                    val >= tablePaymentModal.order!.total && (
-                      <button
-                        key={val}
-                        type="button"
-                        onClick={() => setTablePaymentModal(prev => ({ ...prev, amountReceived: val.toFixed(2).replace('.', ',') }))}
-                        className="text-[10px] font-bold bg-neutral-800 hover:bg-neutral-700 text-neutral-300 px-2 py-1 rounded-lg border border-neutral-700 cursor-pointer"
-                      >
-                        R$ {val},00
-                      </button>
-                    )
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {/* Actions */}
-            <div className="flex gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setTablePaymentModal({ isOpen: false, order: null, table: null, paymentMethod: 'PIX', amountReceived: '' })}
-                className="w-1/3 bg-neutral-800 text-neutral-300 py-3 rounded-2xl text-xs font-bold hover:bg-neutral-700 transition cursor-pointer"
-              >
-                Voltar
-              </button>
-              <button
-                type="button"
-                onClick={handleConfirmTablePayment}
-                className="w-2/3 bg-emerald-600 hover:bg-emerald-500 text-white py-3 rounded-2xl text-xs font-black uppercase transition shadow-lg shadow-emerald-950/60 flex items-center justify-center gap-1.5 cursor-pointer active:scale-95"
-              >
-                <CheckCircle2 className="w-4 h-4" /> Confirmar Pagamento & Baixa
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
 
     </div>
   );

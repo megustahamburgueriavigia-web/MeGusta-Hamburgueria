@@ -814,9 +814,10 @@ export function generateTableBillHtml(
   table: Table,
   paymentMethod: string,
   amountReceived?: number,
-  changeGiven?: number
+  changeGiven?: number,
+  confirmedTotal?: number
 ): string {
-  const total = table.items.reduce((acc, i) => acc + i.price * i.quantity, 0);
+  const total = confirmedTotal ?? table.items.reduce((acc, i) => acc + (i.price + (i.addons || []).reduce((v,a)=>v+a.price*a.quantity,0)) * i.quantity, 0);
   let lines: string[] = [];
   
   lines.push(centerText(`🍔 ${RESTAURANT_INFO.name.toUpperCase()} 🍔`, WIDTH));
@@ -1004,7 +1005,7 @@ export function generateOrderText(order: Order): string {
   lines.push(`🍔 *${RESTAURANT_INFO.name.toUpperCase()}* 🍔`);
   lines.push(`Pedido: #${padOrderId(order.id)} (${order.origin})`);
   if (order.protocol) lines.push(`Protocolo: ${order.protocol}`);
-  if (order.paid) lines.push(`*** PAGO VIA PIX ***`);
+  if (order.paid) lines.push(`*** PAGO VIA ${order.paymentMethod.toUpperCase()} ***`);
   lines.push(`Data: ${order.dateTime}`);
   lines.push(`Cliente: *${order.clientName}*`);
   if ((order as any).customerPhone) lines.push(`Tel: ${(order as any).customerPhone}`);

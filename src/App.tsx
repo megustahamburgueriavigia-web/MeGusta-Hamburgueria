@@ -1,7 +1,7 @@
 import { watchMenu } from './lib/supabaseServices';
 import { supabase } from './lib/supabase';
 import React, { useState, useEffect, useRef } from 'react';
-import { Category, Order, OrderStatus, Product, Table, TableSubComanda, User, PixConfig, Entregador } from './types';
+import { Category, Order, OrderStatus, Product, Table, User, PixConfig, Entregador } from './types';
 import { issueReceipt } from './lib/orderAcceptance';
 import {
   loadCategories,
@@ -107,6 +107,7 @@ export default function App() {
   const [products, setProducts] = useState<Product[]>(() => supabase ? [] : loadProducts());
   const [categories, setCategories] = useState<Category[]>(() => supabase ? [] : loadCategories());
   const [orders, setOrders] = useState<Order[]>(() => supabase ? [] : loadOrders());
+  const [focusTable,setFocusTable] = useState<string>();
   const [tables, setTables] = useState<Table[]>(() => supabase ? [] : loadTables());
 
   // Audio, Alert & Store Status State
@@ -342,144 +343,6 @@ export default function App() {
   // Order Callbacks
   const handleAddOrder = async (newOrder: Order): Promise<Order | void> => {
     if (!navigator.onLine || !freshMenu) return;
-    // Check if this is a table order
-    const isTableOrder = newOrder.origin.startsWith('Mesa');
-    const tableNumMatch = isTableOrder ? newOrder.origin.match(/\d+/) : null;
-    const tableNumInt = tableNumMatch ? parseInt(tableNumMatch[0], 10) : null;
-    const tableNumPadded = tableNumInt ? String(tableNumInt).padStart(2, '0') : '';
-
-    let subComandaCode = newOrder.subComandaCode;
-
-    if (isStaffRoute && isTableOrder && tableNumInt) {
-      // Find table in state
-      const targetTable = tables.find(
-        (t) => parseInt(t.number, 10) === tableNumInt || t.id === tableNumInt
-      );
-
-      const nextSubIndex = (targetTable?.subComandas?.length || 0) + 1;
-      if (!subComandaCode) {
-        subComandaCode = `#${tableNumPadded || targetTable?.number || String(tableNumInt)}-${String(nextSubIndex).padStart(2, '0')}`;
-        newOrder.subComandaCode = subComandaCode;
-      }
-
-      const now = new Date();
-      const dateTimeStr =
-        now.toLocaleDateString('pt-BR') +
-        ' — ' +
-        now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-
-      const subTotal = newOrder.items.reduce((acc, i) => {
-        const addonsTotal = (i.addons || []).reduce((s, a) => s + (a.price * a.quantity), 0) * i.quantity;
-        return acc + (i.price * i.quantity) + addonsTotal;
-      }, 0);
-
-      const newSubComanda: TableSubComanda = {
-        code: subComandaCode,
-        dateTime: dateTimeStr,
-        items: JSON.parse(JSON.stringify(newOrder.items)),
-        total: subTotal,
-      };
-
-      // Consolidate table items in tables collection
-      let updatedTableItems = targetTable?.items ? [...targetTable.items] : [];
-      newOrder.items.forEach((newItem) => {
-        const matchIdx = updatedTableItems.findIndex(
-          (ti) =>
-            ti.id === newItem.id &&
-            ti.notes === newItem.notes &&
-            JSON.stringify(ti.addons || []) === JSON.stringify(newItem.addons || []) &&
-            JSON.stringify(ti.comboDetails || null) === JSON.stringify(newItem.comboDetails || null)
-        );
-        if (matchIdx > -1) {
-          updatedTableItems[matchIdx] = {
-            ...updatedTableItems[matchIdx],
-            quantity: updatedTableItems[matchIdx].quantity + newItem.quantity,
-          };
-        } else {
-          updatedTableItems.push(JSON.parse(JSON.stringify(newItem)));
-        }
-      });
-
-      const updatedTablesList = tables.map((t) => {
-        if (parseInt(t.number, 10) === tableNumInt || t.id === tableNumInt) {
-          return {
-            ...t,
-            status: 'occupied' as const,
-            clientName: t.clientName || newOrder.clientName || `Cliente Mesa ${t.number}`,
-            items: updatedTableItems,
-            subComandas: [...(t.subComandas || []), newSubComanda],
-            openedAt: t.openedAt || now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }),
-          };
-        }
-        return t;
-      });
-
-      // Update tables in state & DB immediately
-      setTables(updatedTablesList);
-      saveAllTablesToDb(updatedTablesList);
-
-      // Check if an ACTIVE order already exists for this table in orders!
-      // Active order = same table, not Finalizado, not Cancelado, not Arquivado
-      const existingActiveOrder = orders.find((o) => {
-        if (o.status === 'Finalizado' || o.status === 'Cancelado' || o.status === 'Arquivado') return false;
-        const match = o.origin.match(/\d+/);
-        return match && parseInt(match[0], 10) === tableNumInt;
-      });
-
-      if (existingActiveOrder) {
-        // Consolidate into existingActiveOrder so only ONE card appears on the panel!
-        const mergedItems = [...existingActiveOrder.items];
-        newOrder.items.forEach((newItem) => {
-          const matchIdx = mergedItems.findIndex(
-            (mi) =>
-              mi.id === newItem.id &&
-              mi.notes === newItem.notes &&
-              JSON.stringify(mi.addons || []) === JSON.stringify(newItem.addons || []) &&
-              JSON.stringify(mi.comboDetails || null) === JSON.stringify(newItem.comboDetails || null)
-          );
-          if (matchIdx > -1) {
-            mergedItems[matchIdx] = {
-              ...mergedItems[matchIdx],
-              quantity: mergedItems[matchIdx].quantity + newItem.quantity,
-            };
-          } else {
-            mergedItems.push(JSON.parse(JSON.stringify(newItem)));
-          }
-        });
-
-        const grandTotal = mergedItems.reduce((acc, i) => {
-          const addonsTotal = (i.addons || []).reduce((s, a) => s + (a.price * a.quantity), 0) * i.quantity;
-          return acc + (i.price * i.quantity) + addonsTotal;
-        }, 0);
-
-        const newItemsSummary = newOrder.items.map((it) => `${it.quantity}x ${it.name}`).join(', ');
-        const updatedConsolidatedOrder: Order = {
-          ...existingActiveOrder,
-          items: mergedItems,
-          total: grandTotal,
-          subComandaCode: subComandaCode,
-          status: 'Novo', // Alerta o balcão sobre novos itens recebidos
-          obs: existingActiveOrder.obs
-            ? `${existingActiveOrder.obs} | [${subComandaCode}]: +${newItemsSummary}`
-            : `[${subComandaCode}]: +${newItemsSummary}`,
-        };
-
-        setOrders((prev) =>
-          prev.map((o) => (o.id === updatedConsolidatedOrder.id ? updatedConsolidatedOrder : o))
-        );
-        await saveOrderToDb(updatedConsolidatedOrder);
-
-        if (currentUser?.role === 'balcao' || currentUser?.role === 'master') {
-          playNewOrderChime();
-          setHasPendingAlert(true);
-          setLatestOrderId(updatedConsolidatedOrder.id);
-        }
-
-        return updatedConsolidatedOrder;
-      }
-    }
-
-    // Standard flow (Delivery, Balcão, or First Table Order)
     const localMaxId = orders.length > 0 ? orders.reduce((max,o)=>Math.max(max,o.id),0) : 0;
     const finalOrder = await addOrderSecurely(newOrder, localMaxId);
 
@@ -509,44 +372,6 @@ export default function App() {
       prev.map((o) => (o.id === orderId ? updatedOrder : o))
     );
 
-    // If order was for a Table and becomes Finalizado or Cancelado, free the table!
-    if (orderToUpdate.origin.startsWith('Mesa') && (nextStatus === 'Finalizado' || nextStatus === 'Cancelado')) {
-      const match = orderToUpdate.origin.match(/\d+/);
-      if (match) {
-        const tableNum = parseInt(match[0], 10);
-        setTables((prevTables) => {
-          const newTables = prevTables.map((t) => {
-            if (parseInt(t.number, 10) === tableNum || t.id === tableNum) {
-              return {
-                ...t,
-                status: 'free' as const,
-                clientName: '',
-                items: [],
-                subComandas: [],
-                billRequested: false,
-              };
-            }
-            return t;
-          });
-          saveAllTablesToDb(newTables);
-          return newTables;
-        });
-
-        // Also finalize all other orders for this table in orders list & DB
-        setOrders((prev) =>
-          prev.map((o) => {
-            const m = o.origin.match(/\d+/);
-            if (m && parseInt(m[0], 10) === tableNum && o.status !== 'Finalizado' && o.status !== 'Cancelado') {
-              const fin = { ...o, status: nextStatus };
-              saveOrderToDb(fin);
-              return fin;
-            }
-            return o;
-          })
-        );
-      }
-    }
-
     // Sound chime for 'Pronto' is handled globally by the snapshot listener for specific roles
     saveOrderToDb(updatedOrder);
   };
@@ -563,44 +388,12 @@ export default function App() {
       return next;
     });
 
-    // Free any tables whose orders became finalized or canceled
     changedArray.forEach((updatedOrder) => {
-      if (
-        updatedOrder.origin.startsWith('Mesa') &&
-        (updatedOrder.status === 'Finalizado' || updatedOrder.status === 'Cancelado')
-      ) {
-        const match = updatedOrder.origin.match(/\d+/);
-        if (match) {
-          const tableNum = parseInt(match[0], 10);
-          setTables((prevTables) => {
-            const newTables = prevTables.map((t) => {
-              if (parseInt(t.number, 10) === tableNum || t.id === tableNum) {
-                return {
-                  ...t,
-                  status: 'free' as const,
-                  clientName: '',
-                  items: [],
-                  subComandas: [],
-                  billRequested: false,
-                };
-              }
-              return t;
-            });
-            saveAllTablesToDb(newTables);
-            return newTables;
-          });
-        }
-      }
       saveOrderToDb(updatedOrder);
     });
   };
 
   // Table Callbacks
-  const handleUpdateTables = (updatedTables: Table[]) => {
-    setTables(updatedTables);
-    saveAllTablesToDb(updatedTables);
-  };
-
   const handleUpdateTablesCount = (newCount: number) => {
     let newTablesList: Table[] = [...tables];
     if (newCount > tables.length) {
@@ -616,11 +409,12 @@ export default function App() {
       }
     } else if (newCount < tables.length) {
       const removedTables = newTablesList.slice(newCount);
+      if (removedTables.some(t=>t.status==='occupied')) return alert('Feche as mesas ocupadas antes de removê-las.');
       removedTables.forEach((t) => deleteTableFromDb(t.id));
       newTablesList = newTablesList.slice(0, newCount);
     }
     setTables(newTablesList);
-    saveAllTablesToDb(newTablesList);
+    if (newCount > tables.length) saveAllTablesToDb(newTablesList.slice(tables.length));
   };
 
   // CRUD Product Handlers
@@ -802,10 +596,9 @@ export default function App() {
             categories={categories}
             pixConfig={pixConfig}
             tables={tables}
-            onUpdateTables={handleUpdateTables}
             onUpdateOrderStatus={handleUpdateOrderStatus}
             onAddManualOrder={handleAddOrder}
-            onNavigateToTables={() => setCurrentView('tables')}
+            onNavigateToTables={number => {setFocusTable(number);setCurrentView('tables')}}
             onDeleteOrder={handleDeleteOrder}
             entregadores={entregadores}
             onUpdateOrders={handleUpdateOrdersList}
@@ -826,16 +619,16 @@ export default function App() {
           <PrinterConfigPanel />
         )}
 
-        {isStaffView && activeStaffView === 'tables' && currentUser && (
+        {isStaffView && activeStaffView === 'tables' && currentUser && currentUser.role !== 'entregador' && (
           <TableManagement
+            initialNumber={focusTable}
+            onFocused={()=>setFocusTable(undefined)}
             tables={tables}
             products={products}
             categories={categories}
             orders={orders}
             pixConfig={pixConfig}
-            onUpdateTables={handleUpdateTables}
             onAddOrderToHistory={handleAddOrder}
-            onUpdateOrders={handleUpdateOrdersList}
             onDeleteOrder={handleDeleteOrder}
           />
         )}

@@ -297,32 +297,18 @@ export function watchMenu(health:(ok:boolean)=>void,update:(products:Product[],c
 }
 
 export function subscribeTablesSupabase(callback: (tables: Table[]) => void) {
-  if (!supabase) return () => {};
-  let active = true;
-
-  const fetchAll = async () => {
-    const { data, error } = await supabase
-      .from('tables')
-      .select('*')
-      .order('id', { ascending: true });
-    if (!error && data && active) {
-      callback(data.map(fromTableRow));
-    }
-  };
-
-  fetchAll();
-
-  const channel = supabase
-    .channel(nextChannelName('tables'))
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'tables' }, () => {
-      fetchAll();
-    })
-    .subscribe();
-
-  return () => {
-    active = false;
-    supabase?.removeChannel(channel);
-  };
+  const db=supabase
+  if(!db) return ()=>{}
+  const refresh=refreshVisible(async signal=>{
+    const {data,error}=await db.from('tables').select('*').order('id').abortSignal(signal)
+    if(error) throw error
+    if(!signal.aborted) callback(data.map(fromTableRow))
+    return 15000
+  },()=>{})
+  const channel=db.channel(nextChannelName('tables'))
+    .on('postgres_changes',{event:'*',schema:'public',table:'tables'},()=>refresh.wake())
+    .subscribe(status=>{if(status==='SUBSCRIBED') refresh.wake()})
+  return ()=>{refresh();db.removeChannel(channel)}
 }
 
 export function subscribeProductsSupabase(callback: (products: Product[]) => void) {
@@ -552,7 +538,7 @@ export async function saveOrderToSupabase(order: Order) {
   if (!supabase) return;
   const {data:{session}} = await supabase.auth.getSession();
   const staff = session?.user.app_metadata.megusta_staff;
-  const {error} = staff
+  const {error} = staff || order.origin.startsWith("Mesa ")
     ? await supabase.from('orders').update(toOrderRow(order)).eq('id',order.id)
     : await supabase.from('orders').upsert(toOrderRow(order));
   if (error) console.error('Failed to save order to Supabase:', error);
@@ -576,37 +562,11 @@ export async function saveTableToSupabase(table: Table) {
   if (error) console.error('Failed to save table to Supabase:', error);
 }
 
-export async function requestTableBillInSupabase(tableNumOrId: string | number) {
-  if (!supabase) return;
-  try {
-    const rawNum = String(tableNumOrId).replace(/\D/g, '');
-    const numPadded = rawNum.padStart(2, '0');
-    const { data, error } = await supabase.from('tables').select('*');
-    if (error || !data) return;
-
-    const targetRow = data.find((t: any) => {
-      return (
-        String(t.id) === String(tableNumOrId) ||
-        t.number === numPadded ||
-        String(parseInt(t.number, 10)) === rawNum
-      );
-    });
-
-    if (targetRow) {
-      await supabase
-        .from('tables')
-        .update({
-          bill_requested: true,
-          bill_requested_at: new Date().toLocaleTimeString('pt-BR', {
-            hour: '2-digit',
-            minute: '2-digit',
-          }),
-        })
-        .eq('id', targetRow.id);
-    }
-  } catch (err) {
-    console.error('Failed to request table bill in Supabase:', err);
-  }
+export async function requestTableBillInSupabase(origin: string, token: string) {
+  const {data,error}=await bounded(signal=>supabase!.rpc('request_table_bill',{
+    p_number:origin.replace(/^Mesa /,''),p_token:token
+  }).abortSignal(signal))
+  if(error || data!==true) throw Error('Conta não solicitada')
 }
 
 export async function clearTableBillRequestInSupabase(tableId: number) {
@@ -620,13 +580,13 @@ export async function clearTableBillRequestInSupabase(tableId: number) {
 
 export async function saveAllTablesToSupabase(tables: Table[]) {
   if (!supabase || tables.length === 0) return;
-  const { error } = await supabase.from('tables').upsert(tables.map(toTableRow));
+  const { error } = await supabase.from('tables').insert(tables.map(toTableRow));
   if (error) console.error('Failed to batch save tables to Supabase:', error);
 }
 
 export async function deleteTableFromSupabase(tableId: number) {
   if (!supabase) return;
-  const { error } = await supabase.from('tables').delete().eq('id', tableId);
+  const { error } = await supabase.from('tables').delete().eq('id', tableId).eq('status','free');
   if (error) console.error('Failed to delete table from Supabase:', error);
 }
 
