@@ -22,9 +22,9 @@ begin
  select * into ticket from public.orders where id=p_id and (staff or entregador_id=courier)
    and origin='Delivery' and delivery_token=p_token for update;
  if not found or ticket.is_refunded then return 'conflict'; end if;
- if ticket.status='Finalizado' and ticket.paid then return 'confirmed'; end if;
+ if ticket.status='Finalizado' then return 'confirmed'; end if;
  if ticket.status<>'Saiu para Entrega' then return 'conflict'; end if;
- update public.orders set status='Finalizado',paid=true,delivered_at=p_time,updated_at=now() where id=p_id;
+ update public.orders set status='Finalizado',delivered_at=p_time,updated_at=now() where id=p_id;
  return 'confirmed';
 end $$;
 revoke all on function public.confirm_delivery(bigint,text,text) from public,anon;
@@ -39,6 +39,7 @@ begin
    raise exception 'Origem de entrega protegida';
  end if;
  if new.origin<>'Delivery' then return new; end if;
+ if tg_op='UPDATE' and old.status in ('Cancelado','Arquivado') and new.status='Finalizado' then raise exception 'Entrega encerrada'; end if;
  if tg_op='UPDATE' and old.status in ('Finalizado','Arquivado','Cancelado') then
    if new.status not in ('Finalizado','Arquivado','Cancelado') then raise exception 'Entrega encerrada'; end if;
    return new;

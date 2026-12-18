@@ -7,7 +7,7 @@ export async function confirmDelivery(id:number,token:string,time:string,signal:
   const rpc=await db.rpc('confirm_delivery',{p_id:id,p_token:token,p_time:time}).abortSignal(signal)
   if(rpc.error?.code!=='PGRST202')return rpc
   const result=await db.from('orders')
-    .update({status:'Finalizado',paid:true,delivered_at:item.time,updated_at:new Date().toISOString()})
+    .update({status:'Finalizado',delivered_at:item.time,updated_at:new Date().toISOString()})
     .eq('id',item.id).match(courier?{entregador_id:courier}:{}).eq('delivery_token',item.token)
     .eq('origin','Delivery').eq('status','Saiu para Entrega').eq('is_refunded',false)
     .select('id').abortSignal(signal).maybeSingle()
@@ -15,7 +15,7 @@ export async function confirmDelivery(id:number,token:string,time:string,signal:
   // A lost response can mean the previous attempt already succeeded.
   const prior=await db.from('orders').select('id')
     .eq('id',item.id).match(courier?{entregador_id:courier}:{}).eq('delivery_token',item.token)
-    .eq('origin','Delivery').eq('status','Finalizado').eq('paid',true).eq('is_refunded',false)
+    .eq('origin','Delivery').eq('status','Finalizado').eq('is_refunded',false)
     .abortSignal(signal).maybeSingle()
   return {...prior,data:prior.data?'confirmed':'conflict'}
 }

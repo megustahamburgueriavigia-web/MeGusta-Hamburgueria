@@ -27,8 +27,8 @@ def route(r):
         data = [ticket]
     if '/orders?' in u and r.request.method=='PATCH':
         assert legacy and 'entregador_id=eq.abcd' in u and 'delivery_token=eq.1759' in u and 'status=eq.Saiu' in u
-        assert r.request.post_data_json['paid'] and r.request.post_data_json['status']=='Finalizado'
-        ticket.update(status='Finalizado',paid=True)
+        assert 'paid' not in r.request.post_data_json and r.request.post_data_json['status']=='Finalizado'
+        ticket.update(status='Finalizado')
         data=[{'id':ticket['id']}]
     if 'rpc/confirm_delivery' in u:
         calls.append(r.request.post_data_json)
@@ -36,7 +36,7 @@ def route(r):
             return r.fulfill(status=503,json={'message':'offline'})
         if legacy:
             return r.fulfill(status=404,json={'code':'PGRST202','message':'missing'})
-        ticket.update(status='Finalizado',paid=True)
+        ticket.update(status='Finalizado')
         data = 'confirmed'
     r.fulfill(json=data,headers={'access-control-allow-origin':'*'})
 
