@@ -16,6 +16,7 @@ async function run(){
  for (const f of fs.readdirSync('supabase/migrations').sort()) {
    await query(fs.readFileSync('supabase/migrations/'+f,'utf8'))
  }
+ await query(fs.readFileSync('supabase/optional/20261223120000_delivery_confirmation.sql','utf8'))
  await query(`insert into products(id,name,price,category) values (1,'Teste',32,'Menu');
  update settings set value='{"isOpen":true}' where key='store_status';
  insert into order_counters values ('daily',9900,to_char(now() at time zone 'America/Belem','YYYY-MM-DD'))`)

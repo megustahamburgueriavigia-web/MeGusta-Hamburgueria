@@ -106,6 +106,7 @@ export const ClientMenu: React.FC<ClientMenuProps> = ({
   const [houseNumber, setHouseNumber] = useState(() => localStorage.getItem('clientHouseNumber') || '');
   const [neighborhood, setNeighborhood] = useState(() => localStorage.getItem('clientNeighborhood') || '');
   const [reference, setReference] = useState(() => localStorage.getItem('clientReference') || '');
+  const [payerEmail,setPayerEmail] = useState('');
   const [whatsappConsent,setWhatsappConsent] = useState(false);
   const {sending,send}=useOrderSubmission(onAddOrder);
   const [phone, setPhone] = useState(() => localStorage.getItem('clientPhone') || '');
@@ -452,6 +453,7 @@ export const ClientMenu: React.FC<ClientMenuProps> = ({
           neighborhood: checkoutType === 'delivery' ? neighborhood.trim() : '',
           reference: checkoutType === 'delivery' ? reference.trim() : '',
           phone: cleanClientPhone, whatsappConsent,
+          payerEmail: !tableOrigin && paymentMethod==='PIX' && payerEmail.trim() ? payerEmail.trim() : undefined,
           deliveryFee: checkoutType === 'delivery' ? deliveryFee : 0,
       },
     };
@@ -459,7 +461,8 @@ export const ClientMenu: React.FC<ClientMenuProps> = ({
     if (sending) return;
     const finalOrder = await send(newOrder);
     if (finalOrder) {
-      setWhatsappConsent(false);
+      setPayerEmail('');
+    setWhatsappConsent(false);
       setActiveTab('orders');
       setLastSubmittedOrder(finalOrder);
       if (finalOrder.id && finalOrder.id > 3) {
@@ -1120,6 +1123,15 @@ export const ClientMenu: React.FC<ClientMenuProps> = ({
                         </select>
                       </div>
 
+                      {paymentMethod === 'PIX' && (
+                        <label className="block text-xs text-neutral-300 mt-2">
+                          E-mail do pagador para gerar Pix pelo Mercado Pago
+                          <input type="email" maxLength={254} autoComplete="email" value={payerEmail}
+                            onChange={e=>setPayerEmail(e.target.value)} placeholder="nome@exemplo.com"
+                            className="mt-1 w-full bg-neutral-950 rounded-xl border border-neutral-700 p-3 text-white" />
+                          Sem e-mail, combine o pagamento com o Balcão.
+                        </label>
+                      )}
                       {paymentMethod === 'Dinheiro' && (
                         <div>
                           <label className="block text-[10px] uppercase font-black text-neutral-400 mb-1 tracking-wider">

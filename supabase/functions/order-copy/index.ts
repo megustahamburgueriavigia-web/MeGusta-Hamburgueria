@@ -1,4 +1,4 @@
-import {generatePixPayload} from '../_shared/pix.ts'
+import {createPix} from '../_shared/mercadoPago.ts'
 import {createClient} from 'npm:@supabase/supabase-js@2.120.1'
 const env = (key:string) => Deno.env.get(key)
 const headers = {'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization, apikey, content-type, x-client-info','Access-Control-Allow-Methods':'POST, OPTIONS'}
@@ -25,17 +25,17 @@ Deno.serve(async req=>{
     const notes:string[]=[]
     let pix=''
     const info=o.delivery_details || {}
-    if(!o.paid && o.payment_method==='PIX'){
-      try {
-        const {data:config,error:configError}=await db.from('settings').select('value').eq('key','pix_config').single()
-        const account=config?.value
-        if(configError || !account?.nome || !account?.cidade || !/^\+55[0-9]{11}$/.test(account?.chave)) throw Error()
-        const code=generatePixPayload(account.chave,account.nome,account.cidade,Number(o.total),'PEDIDO'+id)
+    if(!o.paid && o.payment_method==='PIX' && !o.origin.startsWith('Mesa')){
+      const access=env('MERCADO_PAGO_ACCESS_TOKEN')
+      if(!access) notes.push('Pix indisponível. Configure o Mercado Pago antes de cobrar.')
+      else if(!info.payerEmail) notes.push('Sem e-mail para Pix. Combine o pagamento com o cliente.')
+      else try {
+        const code=await createPix(access,id,Number(o.total),info.payerEmail)
         const {error}=await db.from('orders').update({pix_payload:code})
-          .eq('id',id).eq('paid',false).eq('total',o.total).eq('status','Em Preparação').select('id').single()
+          .eq('id',id).eq('paid',false).eq('total',o.total).in('status',['Em Preparação','Pronto','Saiu para Entrega']).select('id').single()
         if(error) throw Error()
         pix=code
-      } catch { notes.push('Não foi possível gerar o Pix. Confira a configuração e o pedido.') }
+      } catch { notes.push('Pix não confirmado. Confira o Mercado Pago antes de cobrar novamente.') }
     }
     const token=env('WHATSAPP_ACCESS_TOKEN'), sender=env('WHATSAPP_PHONE_NUMBER_ID')
     const phone=String(o.client_phone||info.phone||'').replace(/\D/g,'')

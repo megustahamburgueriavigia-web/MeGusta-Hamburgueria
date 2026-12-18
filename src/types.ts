@@ -66,6 +66,7 @@ export type PaymentMethod = 'PIX' | 'Cartão de Crédito' | 'Cartão de Débito'
 
 export interface DeliveryDetails {
   whatsappConsent?: boolean;
+  payerEmail?: string;
   address: string;
   number: string;
   neighborhood: string;

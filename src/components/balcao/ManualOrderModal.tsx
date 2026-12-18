@@ -50,6 +50,7 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
   const [address, setAddress] = useState('');
   const [houseNumber, setHouseNumber] = useState('');
   const [neighborhood, setNeighborhood] = useState('');
+  const [payerEmail,setPayerEmail] = useState('');
   const [whatsappConsent,setWhatsappConsent] = useState(false);
   const {sending,send}=useOrderSubmission(onSubmitOrder);
   const [phone, setPhone] = useState('');
@@ -313,12 +314,13 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
       changeGiven,
       obs: orderNotes.trim() || undefined,
       deliveryDetails:
-        origin === 'Delivery' || cleanPhone
+        origin === 'Delivery' || cleanPhone || (paymentMethod==='PIX' && payerEmail.trim())
           ? {
               address: origin === 'Delivery' ? address.trim() : 'Retirada no Balcão',
               number: origin === 'Delivery' ? houseNumber.replace(/\D/g, '') : '',
               neighborhood: origin === 'Delivery' ? neighborhood.trim() : 'Balcão',
               phone: cleanPhone, whatsappConsent,
+              payerEmail: !origin.startsWith('Mesa') && paymentMethod==='PIX' && payerEmail.trim() ? payerEmail.trim() : undefined,
               deliveryFee: origin === 'Delivery' ? deliveryFee : undefined,
             }
           : null,
@@ -326,6 +328,7 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
     };
 
     if (!await send(newOrder)) return;
+    setPayerEmail('');
     setWhatsappConsent(false);
     onClose();
 
@@ -804,6 +807,15 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
                         <option value="Dinheiro">💵 Dinheiro (Espécie)</option>
                       </select>
 
+                      {paymentMethod === 'PIX' && (
+                        <label className="block text-xs text-neutral-300 mt-2">
+                          E-mail do pagador para gerar Pix pelo Mercado Pago
+                          <input type="email" maxLength={254} autoComplete="email" value={payerEmail}
+                            onChange={e=>setPayerEmail(e.target.value)} placeholder="nome@exemplo.com"
+                            className="mt-1 w-full bg-neutral-950 rounded-xl border border-neutral-700 p-3 text-white" />
+                          Sem e-mail, combine o pagamento com o Balcão.
+                        </label>
+                      )}
                       {paymentMethod === 'Dinheiro' && (
                         <div className="mt-2">
                           <label className="block text-[10px] uppercase font-bold text-neutral-400 mb-1">

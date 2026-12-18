@@ -24,7 +24,8 @@ Use o botão Balcão no painel. O aceite altera apenas um pedido ainda Novo. O d
 
 Configure em Supabase → Edge Functions → Secrets, exclusivamente no servidor.
 
-O Pix estático usa chave, nome e cidade de settings.pix_config no Supabase. Confira o valor recebido antes de dar baixa.
+- MERCADO_PAGO_ACCESS_TOKEN da conta recebedora com Pix habilitado. O código dinâmico de pedidos individuais usa o e-mail do pagador e o valor gravado no banco. Sem configuração ou e-mail não há cobrança automática. Confira o titular e o valor no Mercado Pago antes de dar baixa. A entrega com token preserva o estado de pagamento. Não há conciliação automática.
+- Para atualizar a função order-copy, inclua _shared/mercadoPago.ts. A função verifica a sessão e o perfil de Balcão ou administrador antes de emitir qualquer cobrança. Rode node tests/receipt.cjs e node tests/print-order.cjs para simular os provedores e a impressão.
 - WHATSAPP_ACCESS_TOKEN com permissão whatsapp_business_messaging e WHATSAPP_PHONE_NUMBER_ID do número da Meta.
 - WHATSAPP_TEMPLATE opcional. O padrão é megusta_pedido_aceito. Cadastre um modelo de utilidade pt_BR na Meta com cinco parâmetros posicionais no corpo, sem cabeçalho variável. Exemplo de texto abaixo.
 
