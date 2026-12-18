@@ -1,3 +1,4 @@
+import {startRoute,clearRoute,lastRoute,saveRoute} from './lib/courierSession';
 import { watchMenu } from './lib/supabaseServices';
 import { supabase } from './lib/supabase';
 import React, { useState, useEffect, useRef } from 'react';
@@ -79,10 +80,12 @@ function getDefaultViewForUser(user: User | null): string {
 export default function App() {
   // Route & Navigation State
   const isStaffRoute = location.pathname === '/painel/';
-  const [currentUser, setCurrentUser] = useState<User | null>(() => isStaffRoute && !supabase ? loadUser() : null);
+  const [route] = useState(lastRoute);
+  const [currentUser, setCurrentUser] = useState<User | null>(() => route?.user ?? null);
   const [currentView, setCurrentView] = useState<string>(() => {
     if (!isStaffRoute) return 'client-menu';
     const user = currentUser;
+    if(user?.role==='entregador') return 'entregador-dashboard';
     const saved = localStorage.getItem('appCurrentView');
     if (saved && saved !== 'client-menu') return saved;
     return getDefaultViewForUser(user);
@@ -106,7 +109,7 @@ export default function App() {
   },[]);
   const [products, setProducts] = useState<Product[]>(() => supabase ? [] : loadProducts());
   const [categories, setCategories] = useState<Category[]>(() => supabase ? [] : loadCategories());
-  const [orders, setOrders] = useState<Order[]>(() => supabase ? [] : loadOrders());
+  const [orders, setOrders] = useState<Order[]>(() => route?.orders ?? []);
   const [focusTable,setFocusTable] = useState<string>();
   const [tables, setTables] = useState<Table[]>(() => supabase ? [] : loadTables());
 
@@ -157,6 +160,7 @@ export default function App() {
     if (!currentUser) return;
 
     const unsubscribeOrders = !isStaffRoute ? () => {} : subscribeOrders((firebaseOrders) => {
+      if(currentUser.role==='entregador') saveRoute(currentUser.id,firebaseOrders)
       setOrders(firebaseOrders);
       if (!supabase) saveOrders(firebaseOrders);
 
@@ -219,6 +223,7 @@ export default function App() {
       prevOrderStatusesRef.current = currentStatuses;
     }, setOrdersLive);
 
+    if(currentUser.role==='entregador') return unsubscribeOrders;
     const unsubscribeTables = !isStaffRoute ? () => {} : subscribeTables((firebaseTables) => {
       setTables(firebaseTables);
       if (!supabase) saveTables(firebaseTables);
@@ -328,11 +333,14 @@ export default function App() {
 
   // Auth Callbacks
   const handleLoginSuccess = (user: User) => {
+    startRoute(user);
     setCurrentUser(user);
     setCurrentView(getDefaultViewForUser(user));
   };
 
   const handleLogout = () => {
+    clearRoute()
+    setOrders([])
     if (supabase) {
       void supabase.auth.signOut({scope:'local'}).finally(() => location.reload());
     }
@@ -547,7 +555,7 @@ export default function App() {
   return (
     <div className="min-h-screen w-full max-w-full overflow-x-hidden bg-[#0c0c0c] text-neutral-100 flex flex-col font-sans selection:bg-red-600 selection:text-white">
       {/* Header */}
-      {(!online || !freshMenu) && <div role="status" className="bg-amber-200 px-4 py-2 text-center text-sm text-black">
+      {currentUser?.role!=='entregador' && (!online || !freshMenu) && <div role="status" className="bg-amber-200 px-4 py-2 text-center text-sm text-black">
         {online ? 'Não foi possível atualizar o cardápio. Tentando novamente…' : 'Sem conexão. Aguarde a internet voltar antes de enviar ou aceitar pedidos.'}
       </div>}
       <Header
@@ -671,7 +679,6 @@ export default function App() {
             <EntregadorDashboard
               user={currentUser}
               orders={orders}
-              onUpdateOrders={handleUpdateOrdersList}
             />
           )}
         </React.Suspense>

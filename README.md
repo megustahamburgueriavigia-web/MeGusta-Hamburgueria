@@ -6,7 +6,7 @@ A pasta dist contém o site para hospedagem na raiz de um domínio HTTPS.
 - Clientes usam /cardapio/ e podem receber os parâmetros table ou track.
 - A equipe usa /painel/ e entra com sua conta.
 - No Android, abra o endereço desejado no Chrome e escolha Instalar aplicativo. No iPhone, abra no Safari e use Compartilhar → Adicionar à Tela de Início.
-- Os dois aplicativos precisam de internet. O aviso sem conexão aparece após o primeiro acesso online.
+- O cardápio, o login e o despacho de pedidos exigem internet. O entregador pode registrar a baixa offline conforme descrito abaixo.
 
 ## Antes de publicar
 
@@ -59,3 +59,13 @@ A proteção de reenvio no banco depende da migração e do mesmo identificador 
 Em Balcão → Mesas, abra a mesa ocupada para conferir os pedidos ativos e lançar uma nova comanda no Cardápio Visual. O aceite de um pedido digital e o lançamento manual imprimem apenas aquela comanda. A solicitação de conta pelo QR exige um pedido ativo daquele navegador. O atendente também pode fechar diretamente, após verificar o recebimento. Se houver pedido novo, aceite ou cancele antes de fechar. A conta é liquidada por uma forma de pagamento. Em dinheiro, informe o valor recebido.
 
 Aplique a migração 20261221120000_table_checkout.sql antes de atualizar os painéis. Para testes, execute tests/table-local.cjs em outro cluster vazio seguindo as instruções de concorrência. Execute python tests/table-ui.py com a versão compilada na porta 4184 para simular o atendimento móvel.
+
+## Entregas sem conexão
+
+Abra o painel online e aguarde os pedidos aparecerem na Área do Entregador. Envie o token ao cliente pelo WhatsApp no despacho. A exibição em Meus Pedidos exige a migração opcional de entregas. O Balcão também vê o código na coluna Concluídos / Em Trânsito. Ao entregar e conferir o pagamento, toque em Finalizar Entrega (Token). A baixa inclui o pagamento e preserva o horário de Belém.
+
+Mantenha a aba aberta. A versão compilada guarda a interface e permite recarregar a mesma aba com a rota da sessão do entregador por até 12 horas. O aparelho precisa permitir armazenamento local. Use um aparelho protegido, pois os pedidos ativos e a sessão ficam na aba. Sair apaga os dados da rota. As baixas pendentes guardam apenas o identificador do entregador e do pedido, token, horário e estado do envio. Não limpe os dados do navegador antes de sincronizar.
+
+Sem rede, o registro fica pendente neste aparelho. O aplicativo tenta novamente ao recuperar conexão ou foco. Se fechar, entre com a mesma conta no mesmo navegador e endereço. Confira a confirmação do servidor antes de encerrar o turno. Se o pedido tiver sido cancelado ou reatribuído, acerte a divergência com o balcão. O código offline é uma conferência operacional, não uma prova independente de identidade ou de pagamento.
+
+Enquanto confirm_delivery estiver ausente, o aplicativo usa a política vigente de atualização atribuída, com filtros de pedido, entregador, status e token. A migração opcional 20261222120000_offline_delivery.sql substitui essa política pela função de confirmação. Atualize os aparelhos antes de ativá-la. Execute tests/delivery-local.cjs em cluster descartável vazio e python tests/delivery-ui.py na versão compilada servida em 127.0.0.1:4184.

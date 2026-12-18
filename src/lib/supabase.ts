@@ -1,3 +1,4 @@
+import { tabAuth } from './courierSession'
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 
 const DEFAULT_SUPABASE_URL = 'https://rhnneobuitxslswfbjaj.supabase.co';
@@ -39,7 +40,10 @@ function createSafeSupabaseClient(url: string, anonKey: string): SupabaseClient 
   try {
     return createClient(url, anonKey, {
       auth: {
-        persistSession: false,
+        // Independent authentication per tab, including Supabase's auth broadcast channel.
+        persistSession: location.pathname === '/painel/',
+        storage: tabAuth,
+        storageKey: 'mg-panel-'+Math.random().toString(36).slice(2),
         detectSessionInUrl: false,
         autoRefreshToken: true,
       },

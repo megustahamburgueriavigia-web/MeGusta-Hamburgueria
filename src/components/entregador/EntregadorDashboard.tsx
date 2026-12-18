@@ -1,3 +1,4 @@
+import {useDeliveryQueue} from '../../lib/useDeliveryQueue'
 import React, { useState, useEffect, useMemo } from 'react';
 import { WifiOff } from 'lucide-react';
 import { Order, User } from '../../types';
@@ -22,14 +23,15 @@ import { formatCurrency, padOrderId } from '../../lib/printer';
 interface EntregadorDashboardProps {
   user: User;
   orders: Order[];
-  onUpdateOrders: (orders: Order | Order[]) => void;
+
 }
 
 export const EntregadorDashboard: React.FC<EntregadorDashboardProps> = ({
   user,
   orders,
-  onUpdateOrders,
+
 }) => {
+  const queue=useDeliveryQueue(user.id)
   const [activeTab, setActiveTab] = useState<'pendentes' | 'concluidas'>('pendentes');
   const [searchCompleted, setSearchCompleted] = useState('');
 
@@ -71,9 +73,9 @@ export const EntregadorDashboard: React.FC<EntregadorDashboardProps> = ({
     return orders.filter(
       (o) =>
         (o.entregadorId === user.id || o.entregadorId === user.username) &&
-        o.status === 'Saiu para Entrega'
+        o.status === 'Saiu para Entrega' && !queue.entries.some(e=>e.id===o.id && e.token===o.deliveryToken && !e.conflict)
     );
-  }, [orders, user]);
+  }, [orders, user, queue.entries]);
 
   // Pedidos já concluídos pelo entregador
   const completedOrders = useMemo(() => {
@@ -119,11 +121,11 @@ export const EntregadorDashboard: React.FC<EntregadorDashboardProps> = ({
       return;
     }
 
-    // Sucesso! Atualiza o pedido para Finalizado, pago e marca horário da baixa
-    const nowTime = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-    const updatedOrder = { ...order, status: 'Finalizado' as const, paid: true, deliveredAt: nowTime };
-    onUpdateOrders(updatedOrder);
-    
+    const latest=assignedOrders.find(o=>o.id===order.id)
+    if(!latest || !queue.enqueue(latest,input.trim())){
+      setTokenInputModal(prev=>({...prev,error:'Baixa não salva. Confira a atribuição e o armazenamento do aparelho.'}))
+      return
+    }
     setTokenInputModal({ isOpen: false, order: null, input: '', error: '' });
   };
 
@@ -170,12 +172,24 @@ export const EntregadorDashboard: React.FC<EntregadorDashboardProps> = ({
           <div>
             <h3 className="font-black uppercase text-sm">Modo Offline Ativo</h3>
             <p className="text-xs opacity-90">
-              Você perdeu a conexão com a internet. O aplicativo continua funcionando normalmente! Suas entregas finalizadas serão sincronizadas automaticamente assim que a conexão retornar.
+              Use o token do cliente nos pedidos já recebidos. As baixas ficam neste aparelho até a conexão voltar. Mantenha o aplicativo aberto ou retorne com a mesma conta.
             </p>
           </div>
         </div>
       )}
 
+      <div role="status" className="space-y-2 text-sm">
+        {queue.notice && <p>{queue.notice}</p>}
+        {queue.entries.map(item=><div key={item.id+':'+item.token} className="rounded-xl bg-amber-950 p-3 text-amber-100">
+          <strong>Entrega #{item.id} · {item.time}</strong>
+          {item.conflict ? <>
+            <p>Baixa recusada. Confira cancelamento, troca de entregador ou código com o balcão.</p>
+            <button className="underline" onClick={()=>queue.acknowledge(item)}>Dispensar aviso</button>
+          </> : <p>Baixa salva no aparelho · Aguardando sincronização</p>}
+        </div>)}
+        {isOnline && queue.entries.some(e=>!e.conflict) &&
+          <button className="underline" onClick={queue.retry}>Sincronizar agora</button>}
+      </div>
       {/* Header */}
       <div className="bg-[#121212] border border-[#222] p-5 sm:p-6 rounded-3xl shadow-xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
@@ -677,14 +691,14 @@ export const EntregadorDashboard: React.FC<EntregadorDashboardProps> = ({
             </h3>
             <p className="text-xs text-neutral-300 text-center">
               Solicite o <strong className="text-amber-400">código de 4 dígitos</strong> ao cliente{' '}
-              <strong className="text-white">{tokenInputModal.order.clientName}</strong> para finalizar.
+              <strong className="text-white">{tokenInputModal.order.clientName}</strong> para finalizar. Confirme somente após receber o pagamento.
             </p>
 
             <form onSubmit={handleConfirmDelivery} className="space-y-4 pt-2">
               <div>
                 <input
                   type="text"
-                  maxLength={4}
+                  inputMode="numeric" maxLength={4}
                   value={tokenInputModal.input}
                   onChange={(e) =>
                     setTokenInputModal({

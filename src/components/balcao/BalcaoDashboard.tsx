@@ -37,6 +37,14 @@ import { CaixaBalcaoPanel } from './CaixaBalcaoPanel';
 import { EntregasPanel } from '../entregas/EntregasPanel';
 import { PedidosRecebidosPanel } from './PedidosRecebidosPanel';
 
+function deliveryCode(previous?:string) {
+  let code: string
+  do {
+    code = String(1000 + crypto.getRandomValues(new Uint32Array(1))[0] % 9000)
+  } while (code===previous)
+  return code
+}
+
 interface BalcaoDashboardProps {
   storeOpen: boolean;
   storeReady: boolean;
@@ -325,7 +333,7 @@ export const BalcaoDashboard: React.FC<BalcaoDashboardProps> = ({
           nextStatus = 'Saiu para Entrega';
           
           // Generate token even without entregador
-          const token = Math.floor(1000 + Math.random() * 9000).toString();
+          const token = deliveryCode(order.deliveryToken);
           const nowTime = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
           const updatedOrder = {
             ...order,
@@ -383,7 +391,7 @@ export const BalcaoDashboard: React.FC<BalcaoDashboardProps> = ({
     const { order, selectedEntregadorId } = assignModal;
     if (!order || !selectedEntregadorId || !onUpdateOrders) return;
 
-    const token = Math.floor(1000 + Math.random() * 9000).toString();
+    const token = deliveryCode(order.deliveryToken);
     const nowTime = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
     const updatedOrder = {
       ...order,
@@ -1454,7 +1462,7 @@ export const BalcaoDashboard: React.FC<BalcaoDashboardProps> = ({
                       )}
 
                       {/* 4. STATUS DA ENTREGA & AÇÕES */}
-                      <div className="flex items-center justify-between text-[11px] pt-1 gap-1" onClick={(e) => e.stopPropagation()}>
+                      <div className="flex flex-wrap items-center justify-between text-[11px] pt-1 gap-1" onClick={(e) => e.stopPropagation()}>
                         <span
                           className={`px-2 py-0.5 rounded font-bold text-[10px] ${
                             order.status === 'Finalizado'
@@ -1465,6 +1473,8 @@ export const BalcaoDashboard: React.FC<BalcaoDashboardProps> = ({
                           {order.status} {order.entregadorId && `• ${entregadores.find(e => e.id === order.entregadorId)?.name || 'Entregador'}`}
                         </span>
 
+                        {order.status==='Saiu para Entrega' && order.deliveryToken &&
+                          <span className="text-amber-300 font-mono font-bold">Token {order.deliveryToken}</span>}
                         <div className="flex items-center gap-1">
                           <button
                             type="button"
@@ -1596,6 +1606,8 @@ export const BalcaoDashboard: React.FC<BalcaoDashboardProps> = ({
               </p>
               <p>
                 <strong>Origem:</strong> {selectedOrderDetails.origin}
+                {selectedOrderDetails.status==='Saiu para Entrega' && selectedOrderDetails.deliveryToken &&
+                  <strong className="block text-amber-300">Token de entrega {selectedOrderDetails.deliveryToken}</strong>}
               </p>
               <p>
                 <strong>Pagamento:</strong> {selectedOrderDetails.paymentMethod}

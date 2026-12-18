@@ -261,11 +261,13 @@ export function subscribeOrdersSupabase(callback: (orders: Order[]) => void, liv
   const fallback = setInterval(()=>{
     if (!connected && navigator.onLine !== false) reconnect()
   },5000)
+  window.addEventListener('mg:delivery-sync',reconnect)
   window.addEventListener('online',reconnect)
   return () => {
     active=false
     clearTimeout(timer)
     clearInterval(fallback)
+    window.removeEventListener('mg:delivery-sync',reconnect)
     window.removeEventListener('online',reconnect)
     db.removeChannel(channel)
   }

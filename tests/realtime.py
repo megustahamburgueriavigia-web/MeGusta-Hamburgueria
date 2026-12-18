@@ -54,4 +54,7 @@ with sync_playwright() as w:
  publish('orders',dict(id=20261219000123,date_time='13:00',client_name='Cliente',origin='Retirada no Balcão',payment_method='PIX',paid=False,status='Novo',items=[dict(id=1,name='Produto',price=32,quantity=2)],total=64),'INSERT')
  p.get_by_text('Aceitar e Imprimir',exact=True).first.wait_for()
  print('INSERT OK')
+ publish('orders',dict(id=20261219000124,date_time='13:10',client_name='Cliente',origin='Delivery',payment_method='PIX',paid=False,status='Saiu para Entrega',entregador_id='moto',delivery_token='4815',items=[],total=40),'INSERT')
+ p.get_by_text('Token 4815',exact=True).first.wait_for()
+ print('TOKEN OK')
  b.close()
