@@ -1,3 +1,4 @@
+import {supabase} from '../../lib/supabase'
 import {tableBalance, tableLedger} from '../../lib/tableOrders'
 import {acceptOrder} from '../../lib/orderAcceptance';
 import React, { useState, useEffect, useRef, useMemo } from 'react';
@@ -317,47 +318,8 @@ export const BalcaoDashboard: React.FC<BalcaoDashboardProps> = ({
       nextStatus = 'Pronto';
     } else if (order.status === 'Pronto') {
       if (order.origin === 'Delivery') {
-        if (entregadores.length > 0) {
-          setAssignModal({ isOpen: true, order, selectedEntregadorId: entregadores[0].id });
-          return; // Don't advance yet
-        } else {
-          // fallback if no entregadores exist
-          nextStatus = 'Saiu para Entrega';
-          
-          const token = order.deliveryToken;
-          if (!token || !/^\d{4}$/.test(token)) return alert('Pedido sem token de confirmação. Atualize o painel antes de despachar.');
-          const nowTime = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-          const updatedOrder = {
-            ...order,
-            status: 'Saiu para Entrega' as OrderStatus,
-            deliveryToken: token,
-            outForDeliveryAt: nowTime,
-          };
-          onUpdateOrders(updatedOrder);
-          
-          if (order.deliveryDetails?.phone) {
-             let msg = `Olá, ${order.clientName}! 👋 Seu pedido #${padOrderId(order.id)} SAIU PARA ENTREGA! 🛵💨\n\n`;
-             msg += `*Total a pagar:* ${formatCurrency(order.total)}\n`;
-             msg += `*Forma de Pagamento:* ${order.paymentMethod}\n`;
-             
-             if (order.paymentMethod === 'Dinheiro') {
-               if (order.changeGiven !== undefined) {
-                 msg += `*Troco para:* ${order.amountReceived ? formatCurrency(order.amountReceived) : ''} (Troco: ${formatCurrency(order.changeGiven)})\n`;
-               } else if (order.amountReceived) {
-                 msg += `*Valor Recebido:* ${formatCurrency(order.amountReceived)}\n`;
-               } else {
-                 msg += `*Sem troco informado.\n`;
-               }
-             }
-             
-             msg += `\n⚠️ O entregador solicitará um CÓDIGO DE SEGURANÇA para finalizar a entrega.\n\n`;
-             msg += `SEU CÓDIGO É: 🔴 *${token}* 🔴\n\n`;
-             msg += `Informe este código apenas quando receber o seu pedido em mãos!`;
-
-             sendWhatsAppNotification(updatedOrder, msg, 'Saiu para Entrega');
-          }
-          return;
-        }
+        setAssignModal({ isOpen: true, order, selectedEntregadorId: '' });
+        return;
       } else {
         if (order.origin.toLowerCase().includes('mesa')) {
           onNavigateToTables(order.origin.slice(5));
@@ -379,9 +341,10 @@ export const BalcaoDashboard: React.FC<BalcaoDashboardProps> = ({
     }
   };
 
-  const handleConfirmAssign = () => {
+  const [dispatching,setDispatching] = useState(false);
+  const handleConfirmAssign = async () => {
     const { order, selectedEntregadorId } = assignModal;
-    if (!order || !selectedEntregadorId || !onUpdateOrders) return;
+    if (!order || !supabase || dispatching || !entregadores.some(e=>e.id===selectedEntregadorId)) return;
 
     const token = order.deliveryToken;
     if (!token || !/^\d{4}$/.test(token)) return alert('Pedido sem token de confirmação. Atualize o painel antes de despachar.');
@@ -394,7 +357,25 @@ export const BalcaoDashboard: React.FC<BalcaoDashboardProps> = ({
       outForDeliveryAt: nowTime,
     };
 
-    onUpdateOrders(updatedOrder);
+    setDispatching(true);
+    try {
+      const change = supabase.from('orders').update({
+        status: updatedOrder.status, entregador_id: selectedEntregadorId,
+        out_for_delivery_at: nowTime, updated_at: new Date().toISOString()
+      }).eq('id',order.id).eq('origin','Delivery').eq('status',order.status)
+        .eq('delivery_token',token).eq('is_refunded',false);
+      const guarded = order.entregadorId
+        ? change.eq('entregador_id',order.entregadorId)
+        : change.is('entregador_id',null);
+      const {data,error}=await guarded.select('id').maybeSingle();
+      if(error || !data) throw new Error();
+    } catch {
+      alert('Despacho não confirmado. Verifique a conexão e confira quem está com o pedido antes de tentar novamente.');
+      return;
+    } finally {
+      setDispatching(false);
+      window.dispatchEvent(new Event('mg:delivery-sync'));
+    }
     setAssignModal({ isOpen: false, order: null, selectedEntregadorId: '' });
 
     if (order.deliveryDetails?.phone) {
@@ -1268,7 +1249,7 @@ export const BalcaoDashboard: React.FC<BalcaoDashboardProps> = ({
                             onClick={() => handleAdvanceStatus(order)}
                             className="flex-grow bg-purple-600 hover:bg-purple-500 text-white text-xs font-black py-2 px-2.5 rounded-xl transition flex items-center justify-center gap-1 cursor-pointer active:scale-95"
                           >
-                            <Send className="w-4 h-4 stroke-[2.5]" /> Saiu p/ Entrega
+                            <Send className="w-4 h-4 stroke-[2.5]" /> Escolher entregador
                           </button>
                         ) : order.origin.toLowerCase().includes('mesa') ? (
                           (() => {
@@ -1481,7 +1462,7 @@ export const BalcaoDashboard: React.FC<BalcaoDashboardProps> = ({
                           {order.status === 'Saiu para Entrega' && (
                             <button
                               type="button"
-                              onClick={() => setAssignModal({ isOpen: true, order, selectedEntregadorId: order.entregadorId || (entregadores[0]?.id || '') })}
+                              onClick={() => setAssignModal({ isOpen: true, order, selectedEntregadorId: '' })}
                               className="bg-purple-600 hover:bg-purple-500 text-white px-2 py-1 rounded-lg font-bold text-[10px]"
                               title="Alterar Entregador"
                             >
@@ -1810,10 +1791,13 @@ export const BalcaoDashboard: React.FC<BalcaoDashboardProps> = ({
                 Entregador
               </label>
               <select
+                aria-label="Entregador responsável"
+                disabled={dispatching}
                 value={assignModal.selectedEntregadorId}
                 onChange={(e) => setAssignModal({ ...assignModal, selectedEntregadorId: e.target.value })}
                 className="w-full bg-neutral-950 border border-neutral-800 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-purple-500"
               >
+                <option value="">{entregadores.length ? 'Selecione o entregador' : 'Cadastre um entregador no Admin'}</option>
                 {entregadores.map(e => (
                   <option key={e.id} value={e.id}>{e.name}</option>
                 ))}
@@ -1823,15 +1807,16 @@ export const BalcaoDashboard: React.FC<BalcaoDashboardProps> = ({
             <div className="flex gap-2 pt-2">
               <button
                 type="button"
-                onClick={() => setAssignModal({ isOpen: false, order: null, selectedEntregadorId: '' })}
+                disabled={dispatching} onClick={() => setAssignModal({ isOpen: false, order: null, selectedEntregadorId: '' })}
                 className="w-1/2 bg-neutral-800 text-neutral-300 py-2.5 rounded-xl text-xs font-bold hover:bg-neutral-700 transition"
                 >
                 Cancelar
               </button>
               <button
                 type="button"
+                disabled={dispatching || !assignModal.selectedEntregadorId || assignModal.selectedEntregadorId===assignModal.order.entregadorId}
                 onClick={handleConfirmAssign}
-                className="w-1/2 bg-purple-600 hover:bg-purple-700 text-white py-2.5 rounded-xl text-xs font-black uppercase transition shadow-lg shadow-purple-900/30 flex items-center justify-center gap-1.5"
+                className="w-1/2 disabled:opacity-40 bg-purple-600 hover:bg-purple-700 text-white py-2.5 rounded-xl text-xs font-black uppercase transition shadow-lg shadow-purple-900/30 flex items-center justify-center gap-1.5"
                 >
                 <Send className="w-4 h-4" /> Despachar
               </button>
