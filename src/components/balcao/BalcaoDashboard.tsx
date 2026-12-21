@@ -497,13 +497,13 @@ export const BalcaoDashboard: React.FC<BalcaoDashboardProps> = ({
               className="w-full sm:w-60 bg-neutral-900 border border-neutral-800 rounded-xl pl-10 pr-4 py-3 text-xs text-white placeholder-neutral-500 focus:outline-none focus:border-purple-500 transition-colors"
             />
           </div>
-          <button
+          {currentUser?.role==='balcao' && <button
             onClick={() => ringingId===undefined ? playNewOrderChime() : onSilence(ringingId)}
             className="flex-1 sm:flex-initial bg-[#1a1a1a] hover:bg-neutral-800 text-[#fbbf24] px-4 py-3 rounded-xl text-xs font-bold transition flex items-center justify-center gap-2 border border-[#333] active:scale-95 shadow"
             title="Clique para testar o som de chamada e ativar o áudio no navegador"
           >
             <Volume2 className="w-4 h-4 text-[#fbbf24]" /> {ringingId===undefined ? "Alerta" : "Silenciar #"+padOrderId(ringingId)}
-          </button>
+          </button>}
 
           <button
             onClick={() => setIsManualModalOpen(true)}

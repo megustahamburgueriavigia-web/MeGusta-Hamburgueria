@@ -1,4 +1,8 @@
-import type {Order} from '../types'
+import type {Order,User} from '../types'
+
+export function counterAlertsEnabled(panel:boolean,user:Pick<User,'role'>|null) {
+  return panel && user?.role==='balcao'
+}
 
 // Acknowledgement is local to this counter and never updates the sale.
 export function nextAlert(orders:Order[], muted:ReadonlySet<number>) {

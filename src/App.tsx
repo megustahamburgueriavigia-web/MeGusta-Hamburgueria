@@ -1,4 +1,4 @@
-import {nextAlert} from './lib/orderAlerts'
+import {counterAlertsEnabled,nextAlert} from './lib/orderAlerts'
 import {labelOrders} from './lib/customerHistory'
 import {randomDeliveryToken} from './lib/deliveryToken'
 import {orderPix} from './lib/orderPix'
@@ -57,7 +57,7 @@ import { StaffLoginPage } from './components/StaffLoginPage';
 import { AlertBanner } from './components/AlertBanner';
 import { ClientMenu } from './components/client/ClientMenu';
 import {
-  startOrderBell,
+  startOrderBell, stopOrderPreview,
   playOrderReadyChime,
   playCancelOrderChime,
   playBillRequestedChime,
@@ -120,7 +120,8 @@ export default function App() {
   // Audio, Alert & Store Status State
   const [billAlert,setBillAlert]=useState(false)
   const [muted,setMuted]=useState<Set<number>>(()=>new Set())
-  const latestOrderId=isStaffRoute && (currentUser?.role==='balcao'||currentUser?.role==='master')
+  const counterAlerts=counterAlertsEnabled(isStaffRoute,currentUser)
+  const latestOrderId=counterAlerts
     ? nextAlert(orders,muted) : undefined
   const hasPendingAlert=latestOrderId!==undefined || billAlert
   function silence(id:number) {setMuted(prev=>prev.has(id)?prev:new Set(prev).add(id))}
@@ -162,7 +163,12 @@ export default function App() {
 
   const alerts = (window as Window & {MeGustaAlerts?:{watch(active:boolean):void,ring(id:string):void}}).MeGustaAlerts
   useEffect(()=>{
-    if(!alerts || !isStaffRoute || !supabase || !currentUser || currentUser.role==='entregador') return
+    if(!counterAlerts){
+      stopOrderPreview()
+      alerts?.watch(false)
+      return
+    }
+    if(!alerts || !supabase) return
     const db=supabase
     let busy=false, active=true
     const bridge=window as Window & {mgCheckOrders?:()=>void}
@@ -179,7 +185,7 @@ export default function App() {
     }
     alerts.watch(true)
     return ()=>{active=false;delete bridge.mgCheckOrders;alerts.watch(false)}
-  },[currentUser,alerts])
+  },[counterAlerts,currentUser,alerts])
 
   useEffect(()=>{
     if(latestOrderId===undefined) return
@@ -658,6 +664,7 @@ export default function App() {
 
         {isStaffView && activeStaffView === 'balcao-dashboard' && currentUser && (
           <BalcaoDashboard
+            currentUser={currentUser}
             onSilence={silence} ringingId={latestOrderId}
             storeOpen={isStoreOpen}
             storeReady={storeReady}

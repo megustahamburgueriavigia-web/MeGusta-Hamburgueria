@@ -5,7 +5,12 @@ function load(file,window={}){
  new Function('exports','require','window',ts.transpile(code,{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}))(exports,()=>({default:'data:audio/mpeg;base64,AA=='}),window)
  return exports
 }
-const {nextAlert}=load('orderAlerts')
+const {nextAlert,counterAlertsEnabled}=load('orderAlerts')
+for(const role of ['master','entregador','balcao',null,'unknown']){
+ const user=role?{role}:null
+ assert.equal(counterAlertsEnabled(true,user),role==='balcao')
+ assert.equal(counterAlertsEnabled(false,user),false)
+}
 const orders=[3,2,1].map(id=>({id,status:'Novo'}))
 const muted=new Set()
 assert.equal(nextAlert(orders,muted),1)
@@ -24,7 +29,7 @@ class AudioContext {
  decodeAudioData(){return Promise.resolve({})}
  createBufferSource(){return {connect(){},start(){calls.push(this.loop)},stop(){calls.push('stop')},disconnect(){}}}
 }
-const {startOrderBell}=load('audioAlert',{AudioContext,clearInterval})
+const {startOrderBell,playNewOrderChime,stopOrderPreview}=load('audioAlert',{AudioContext,clearInterval})
 ;(async()=>{
  startOrderBell()()
  const stop=startOrderBell()
@@ -32,5 +37,13 @@ const {startOrderBell}=load('audioAlert',{AudioContext,clearInterval})
  assert.deepEqual(calls,[true])
  stop()
  assert.deepEqual(calls,[true,'stop'])
+ const preview=playNewOrderChime()
+ stopOrderPreview()
+ await preview
+ assert.deepEqual(calls,[true,'stop'])
+ await playNewOrderChime()
+ stopOrderPreview()
+ assert.equal(calls.length,4)
+ assert.equal(calls.at(-1),'stop')
  console.log('OK fila, cancelamento, aceite, repetição e interrupção')
 })()

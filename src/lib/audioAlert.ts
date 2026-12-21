@@ -56,11 +56,20 @@ export function startOrderBell(){
   }
 }
 
+let previewVersion=0
+export function stopOrderPreview(){
+  previewVersion++
+  playing?.stop()
+  playing=undefined
+}
+
 export async function playNewOrderChime() {
+  const version=++previewVersion
   if(ringing) return
   try {
     const ctx=getAudioContext()
     const buffer=await loadBell(ctx)
+    if(version!==previewVersion || ringing) return
     playing?.stop()
     const source=ctx.createBufferSource()
     source.buffer=buffer
@@ -69,7 +78,7 @@ export async function playNewOrderChime() {
     source.start()
     playing=source
   } catch {
-    playFallbackRing()
+    if(version===previewVersion && !ringing) playFallbackRing()
   }
 }
 
