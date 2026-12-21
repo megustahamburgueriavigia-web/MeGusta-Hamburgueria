@@ -1,5 +1,4 @@
-// Web Audio API Loud Telephone Ring Synthesizer ("TRIM TRIM TRIM TRIM")
-
+import bellUrl from '../../android/res/raw/pedido.mp3?inline'
 let audioCtx: AudioContext | null = null;
 
 function getAudioContext(): AudioContext {
@@ -15,11 +14,33 @@ function getAudioContext(): AudioContext {
   return audioCtx;
 }
 
-/**
-  * Plays a loud, distinct classic telephone ring ("TRIM, TRIM, TRIM, TRIM")
-  * designed for high attention in busy restaurant kitchens / counters.
-  */
-export function playNewOrderChime() {
+let bell: Promise<AudioBuffer> | undefined
+let playing: AudioBufferSourceNode | undefined
+
+function loadBell(ctx: AudioContext) {
+  return bell ??= fetch(bellUrl).then(response=>response.arrayBuffer())
+    .then(bytes=>ctx.decodeAudioData(bytes))
+    .catch(error=>{bell=undefined; throw error})
+}
+
+export async function playNewOrderChime() {
+  try {
+    const ctx=getAudioContext()
+    const buffer=await loadBell(ctx)
+    playing?.stop()
+    const source=ctx.createBufferSource()
+    source.buffer=buffer
+    source.connect(ctx.destination)
+    source.onended=()=>{ if(playing===source) playing=undefined; source.disconnect() }
+    source.start()
+    playing=source
+  } catch {
+    playFallbackRing()
+  }
+}
+
+function playFallbackRing() {
+
   try {
     const ctx = getAudioContext();
     const now = ctx.currentTime;
@@ -271,6 +292,7 @@ export function stopTitleFlashing() {
 export function unlockAudioContext() {
   try {
     const ctx = getAudioContext();
+    if (location.pathname === "/painel/") void loadBell(ctx).catch(()=>{});
     if (ctx.state === 'suspended') {
       ctx.resume().catch(() => {});
     }

@@ -4,15 +4,15 @@ import android.app.*;
 import android.content.Intent;
 import android.os.*;
 import android.media.AudioAttributes;
-import android.provider.Settings;
+import android.net.Uri;
 
 // The authenticated panel owns this service. No session secrets are copied to disk.
 public final class Alertas extends Service {
-    static final String ALERT="pedidos23", LIVE="plantao23";
+    static final String ALERT="pedidos24", LIVE="plantao23";
     static NotificationManager setup(android.content.Context c) {
         NotificationManager m=c.getSystemService(NotificationManager.class);
         NotificationChannel orders=new NotificationChannel(ALERT,"Novos pedidos",NotificationManager.IMPORTANCE_HIGH);
-        orders.setSound(Settings.System.DEFAULT_NOTIFICATION_URI,new AudioAttributes.Builder()
+        orders.setSound(Uri.parse("android.resource://"+c.getPackageName()+"/raw/pedido"),new AudioAttributes.Builder()
             .setUsage(AudioAttributes.USAGE_NOTIFICATION_EVENT).build());
         orders.enableVibration(true);
         m.createNotificationChannel(orders);

@@ -1,5 +1,5 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="br.com.megusta.vigia.painel" android:versionCode="6" android:versionName="2.3">
+    package="br.com.megusta.vigia.painel" android:versionCode="7" android:versionName="2.4">
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <uses-permission android:name="android.permission.VIBRATE"/>
