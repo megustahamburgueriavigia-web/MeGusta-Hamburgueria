@@ -1,4 +1,4 @@
-# Me Gusta • Painel Android 2.1
+# Me Gusta • Painel Android 2.2
 
 Instale download/MeGusta-Painel.apk em Android 8 ou superior com o Android System WebView atualizado. Sincronize entregas pendentes na versão antiga antes de atualizar. A versão 2 usa armazenamento local separado do site e requer novo login com internet. O painel híbrido abre HTML, CSS e JavaScript do pacote no WebView. Mudanças de interface exigem nova versão do APK. Dados e autenticação continuam no Supabase. O cardápio e os links externos permanecem separados. A impressão de comandas usa a janela de impressão do Android e requer um serviço compatível.
 

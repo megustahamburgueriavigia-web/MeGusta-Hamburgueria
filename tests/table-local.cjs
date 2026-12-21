@@ -16,6 +16,7 @@ async function run(){
  for (const f of fs.readdirSync('supabase/migrations').sort()) {
    await query(fs.readFileSync('supabase/migrations/'+f,'utf8'))
  }
+ for(const f of fs.readdirSync('supabase/optional').sort()) await query(fs.readFileSync('supabase/optional/'+f,'utf8'))
  const uid=randomUUID(),token=randomUUID()
  await query(`grant usage on schema auth to authenticated;
  create or replace function auth.uid() returns uuid language sql as 'select $$${uid}$$::uuid';
@@ -46,6 +47,27 @@ async function run(){
  await a.query("select settle_table(1,$1,32,'PIX',32)",[[third]])
  assert.equal((await query("select count(*)::int n from orders where paid and status='Finalizado' and payment_method='Dinheiro'")).rows[0].n,2)
  assert.equal((await query('select sum(change_given)::int n from orders')).rows[0].n,36)
+ await b.query('set role anon')
+ const submit=(id=randomUUID())=>b.query('select submit_menu_order($1) as o',[{...payload,clientName:undefined,clientPhone:undefined,clientDeviceToken:token,requestId:id}]).then(r=>r.rows[0].o.id)
+ const rpc=(name,key=token)=>b.query("select "+name+"('01',$1) v",[key]).then(r=>r.rows[0].v)
+ const cancel=id=>b.query("select cancel_pending($1,$2) v",[id,token]).then(r=>r.rows[0].v)
+ const rid=randomUUID(),one=await submit(rid)
+ assert.equal(await submit(rid),one)
+ await a.query("update orders set status='Pronto' where id=$1",[one])
+ assert.equal(await cancel(one),false)
+ const two=await submit()
+ assert.equal(await rpc('table_service',randomUUID()),null)
+ assert.equal((await rpc('table_service')).orders.reduce((n,o)=>n+o.total,0),64)
+ assert.equal(await rpc('request_table_bill'),true)
+ assert.equal(await rpc('undo_table_bill',randomUUID()),false)
+ await assert.rejects(submit(),/Conta solicitada/)
+ assert.equal(await rpc('undo_table_bill'),true)
+ assert.equal(await cancel(two),true)
+ assert.equal((await rpc('table_service')).orders.length,1)
+ await pay(a,[one],32,32)
+ assert.equal(await rpc('table_service'),null)
+ assert.equal(await cancel(await submit()),true)
+ assert.equal((await query("select status from tables where id=1")).rows[0].status,'free')
  console.log('OK: counter, QR, bill, stale balance, cash, double checkout, reuse and PIX')
  a.release();b.release();await pool.end()
 }

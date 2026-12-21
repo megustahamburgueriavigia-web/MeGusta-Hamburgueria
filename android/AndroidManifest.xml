@@ -1,5 +1,5 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="br.com.megusta.vigia.painel" android:versionCode="4" android:versionName="2.1">
+    package="br.com.megusta.vigia.painel" android:versionCode="5" android:versionName="2.2">
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="36"/>
     <application android:label="Me Gusta • Painel" android:icon="@drawable/megusta"

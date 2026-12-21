@@ -109,14 +109,6 @@ export const BalcaoDashboard: React.FC<BalcaoDashboardProps> = ({
     selectedEntregadorId: '',
   });
 
-  const handleMarkDeliveredToTable = (order: Order) => {
-    const updated = {
-      ...order,
-      obs: order.obs ? `${order.obs} | [Servido na Mesa]` : '[Servido na Mesa]',
-    };
-    if (onUpdateOrders) onUpdateOrders(updated);
-  };
-
   // Control expanded/minimized state of order cards in esteira (minimized by default)
   const [expandedOrderIds, setExpandedOrderIds] = useState<Set<number>>(new Set());
 
@@ -1294,14 +1286,7 @@ export const BalcaoDashboard: React.FC<BalcaoDashboardProps> = ({
 
                             return (
                               <div className="flex items-center gap-1.5 flex-grow">
-                                <button
-                                  type="button"
-                                  onClick={() => handleMarkDeliveredToTable(order)}
-                                  className="flex-1 bg-neutral-800 hover:bg-neutral-700 text-amber-300 text-[11px] font-bold py-2 px-2 rounded-xl transition flex items-center justify-center gap-1 cursor-pointer border border-neutral-700/70"
-                                  title="Marcar prato como entregue à mesa"
-                                >
-                                  <CheckCircle2 className="w-3.5 h-3.5 text-amber-400" /> Servido
-                                </button>
+                                <span className="text-amber-300 font-bold text-xs px-2">Em mesa</span>
                                 <button
                                   type="button"
                                   onClick={() => {

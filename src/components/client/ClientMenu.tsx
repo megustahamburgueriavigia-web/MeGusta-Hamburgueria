@@ -28,7 +28,7 @@ import {
   loadMyOrderIds,
   saveMyOrderId,
 } from '../../lib/storage';
-import { requestTableBillInDb } from '../../lib/dbServices';
+import {TableService} from './TableService'
 
 interface ClientMenuProps {
   categories: Category[];
@@ -45,6 +45,9 @@ export const ClientMenu: React.FC<ClientMenuProps> = ({
   isStoreOpen = true,
   pixConfig,
 }) => {
+  const qr = new URLSearchParams(location.search).get('table')
+  const tableOrigin = qr && /^[0-9]{1,4}$/.test(qr) ? 'Mesa '+qr : null
+  const cartKey=tableOrigin?'clientCart:'+tableOrigin:'clientCart'
   const [selectedCategory, setSelectedCategory] = useState<string>('todas');
   const [searchTerm, setSearchTerm] = useState<string>('');
   const [activeTab, setActiveTab] = useState<'menu' | 'orders'>('menu');
@@ -55,7 +58,7 @@ export const ClientMenu: React.FC<ClientMenuProps> = ({
   }, [myOrderIds]);
 
   useEffect(() => {
-    const handleOpenOrders = () => setActiveTab('orders');
+    const handleOpenOrders = () => {if(!tableOrigin) setActiveTab('orders')};
     const handleOpenMenu = () => setActiveTab('menu');
     window.addEventListener('megusta:open-my-orders', handleOpenOrders);
     window.addEventListener('megusta:open-menu', handleOpenMenu);
@@ -65,23 +68,18 @@ export const ClientMenu: React.FC<ClientMenuProps> = ({
     };
   }, []);
   
-  const [cart, setCart] = useState<OrderItem[]>(() => { try { const saved = localStorage.getItem('clientCart'); return saved ? JSON.parse(saved) : []; } catch { return []; } });
-  const [checkoutType, setCheckoutType] = useState<'delivery' | 'pickup'>(() => { return (localStorage.getItem('checkoutType') as any) || 'delivery'; });
+  const [cart, setCart] = useState<OrderItem[]>(() => { try { const saved = localStorage.getItem(cartKey); return saved ? JSON.parse(saved) : []; } catch { return []; } });
+  const [checkoutType, setCheckoutType] = useState<'delivery' | 'pickup'>(() => tableOrigin?'pickup':localStorage.getItem('checkoutType')==='pickup'?'pickup':'delivery');
   const [isEditingAddress, setIsEditingAddress] = useState(!localStorage.getItem('clientAddress'));
   const [isClosedModalOpen, setIsClosedModalOpen] = useState(false);
   const [isCartModalOpen, setIsCartModalOpen] = useState(false);
-  const [tableOrigin, setTableOrigin] = useState<string | null>(null);
+
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    const tableNum = params.get('table');
-    if (tableNum) {
-      setCheckoutType('pickup');
-      setTableOrigin(`Mesa ${tableNum}`);
-    }
-    
+
     const trackId = params.get('track');
-    if (trackId) {
+    if (trackId && !tableOrigin) {
       const orderId = parseInt(trackId, 10);
       if (!isNaN(orderId)) {
         setMyOrderIds(prev => {
@@ -117,32 +115,15 @@ export const ClientMenu: React.FC<ClientMenuProps> = ({
   // Confirmation state
   const [lastSubmittedOrder, setLastSubmittedOrder] = useState<Order | null>(null);
 
-  // Table Bill Request State
-  const [isBillRequested, setIsBillRequested] = useState<boolean>(false);
-  const [billRequestSuccess, setBillRequestSuccess] = useState<string | null>(null);
-  const [isRequestingBill, setIsRequestingBill] = useState<boolean>(false);
-
-  const handleRequestBill = async () => {
-    if (!tableOrigin) return;
-    setIsRequestingBill(true);
-    try {
-      await requestTableBillInDb(tableOrigin,getOrCreateClientDeviceToken());
-      setIsBillRequested(true);
-      setBillRequestSuccess(`✅ Conta solicitada com sucesso! Aguarde o atendimento ou pague no balcão.`);
-    } catch (err) {
-      console.error('Erro ao pedir conta:', err);
-      alert('Não foi possível enviar a solicitação da conta no momento. Por favor chame o atendente no balcão.');
-    } finally {
-      setIsRequestingBill(false);
-    }
-  };
-  
+  const [revision,setRevision]=useState(0)
+  const [billPending,setBillPending]=useState(false)
   // Persist cart and form data
   useEffect(() => {
-    localStorage.setItem('clientCart', JSON.stringify(cart));
+    localStorage.setItem(cartKey, JSON.stringify(cart));
   }, [cart]);
 
   useEffect(() => {
+    if(tableOrigin) return
     localStorage.setItem('checkoutType', checkoutType);
     localStorage.setItem('clientName', clientName);
     localStorage.setItem('clientAddress', address);
@@ -263,7 +244,7 @@ export const ClientMenu: React.FC<ClientMenuProps> = ({
       );
       if (existingIndex > -1) {
         const updated = [...prevCart];
-        updated[existingIndex].quantity += 1;
+        updated[existingIndex] = {...updated[existingIndex],quantity:updated[existingIndex].quantity+1};
         return updated;
       } else {
         return [
@@ -321,7 +302,7 @@ export const ClientMenu: React.FC<ClientMenuProps> = ({
       
       if (existingIndex > -1) {
         const updated = [...prevCart];
-        updated[existingIndex].quantity += addonModalQty;
+        updated[existingIndex] = {...updated[existingIndex],quantity:updated[existingIndex].quantity+addonModalQty};
         return updated;
       } else {
         return [
@@ -386,12 +367,12 @@ export const ClientMenu: React.FC<ClientMenuProps> = ({
       return;
     }
 
-    if (!clientName.trim()) {
+    if (!tableOrigin && !clientName.trim()) {
       setCheckoutError('Por favor, informe seu nome para o pedido.');
       return;
     }
 
-    if (!phone.trim()) {
+    if (!tableOrigin && !phone.trim()) {
       setCheckoutError('Por favor, informe seu número de WhatsApp.');
       return;
     }
@@ -430,7 +411,7 @@ export const ClientMenu: React.FC<ClientMenuProps> = ({
       setCheckoutError('Ative o armazenamento no navegador para enviar o pedido.');
       return;
     }
-    const cleanClientPhone = phone.replace(/\D/g, '');
+    const cleanClientPhone = tableOrigin ? '' : phone.replace(/\D/g, '');
 
     const newOrder: Order = {
       id: 0, // Will be assigned sequentially in App state
@@ -440,7 +421,7 @@ export const ClientMenu: React.FC<ClientMenuProps> = ({
       clientPhone: cleanClientPhone,
       dateTime: dateTimeStr,
       origin: checkoutType === 'delivery' ? 'Delivery' : (tableOrigin || 'Retirada no Balcão'),
-      clientName: clientName.trim(),
+      clientName: tableOrigin || clientName.trim(),
       items: JSON.parse(JSON.stringify(cart)),
       total: Number(cartTotal.toFixed(2)),
       status: 'Novo',
@@ -462,27 +443,32 @@ export const ClientMenu: React.FC<ClientMenuProps> = ({
     const finalOrder = await send(newOrder);
     if (finalOrder) {
       setPayerEmail('');
-    setWhatsappConsent(false);
-      setActiveTab('orders');
-      setLastSubmittedOrder(finalOrder);
-      if (finalOrder.id && finalOrder.id > 3) {
-        saveMyOrderId(finalOrder.id);
-        setMyOrderIds((prev) => (prev.includes(finalOrder.id) ? prev : [finalOrder.id, ...prev]));
+      setWhatsappConsent(false)
+      if(tableOrigin) setRevision(v=>v+1)
+      else {
+        setActiveTab('orders')
+        setLastSubmittedOrder(finalOrder)
+        if(finalOrder.id>3){
+          saveMyOrderId(finalOrder.id)
+          setMyOrderIds(prev=>prev.includes(finalOrder.id)?prev:[finalOrder.id,...prev])
+        }
       }
     } else {
-      setCheckoutError('Envio sem confirmação. Confira Meus Pedidos ou consulte o balcão antes de repetir.');
+      setCheckoutError(tableOrigin?'Envio sem confirmação. Confira os pedidos da mesa antes de repetir.':'Envio sem confirmação. Confira Meus Pedidos ou consulte o balcão antes de repetir.');
       return;
     }
 
     // Reset Form & Cart
     setCart([]);
-    setClientName('');
-    setAddress('');
-    setHouseNumber('');
-    setNeighborhood('');
-    setReference('');
-    setPhone('');
-    setChangeFor('');
+    if (!tableOrigin) {
+      setClientName('');
+      setAddress('');
+      setHouseNumber('');
+      setNeighborhood('');
+      setReference('');
+      setPhone('');
+      setChangeFor('');
+    }
     setIsCartModalOpen(false);
   };
 
@@ -506,7 +492,9 @@ export const ClientMenu: React.FC<ClientMenuProps> = ({
 
   return (
     <div className="space-y-6 w-full max-w-full overflow-x-hidden">
-      {/* Hero Header Banner */}
+      {tableOrigin ? <div id="mesa-ativa">
+        <TableService number={tableOrigin.slice(5)} revision={revision} hasCart={cart.length>0} onBill={setBillPending}/>
+      </div> : <>
       <div className="bg-[#121212] border border-[#222] rounded-3xl p-6 sm:p-8 shadow-2xl relative overflow-hidden">
         <div className="absolute top-0 right-0 p-8 opacity-5 pointer-events-none select-none">
           <span className="text-[120px] sm:text-[180px] font-black italic">ME GUSTA</span>
@@ -533,82 +521,6 @@ export const ClientMenu: React.FC<ClientMenuProps> = ({
           </p>
         </div>
       </div>
-
-      {/* Banner de Atendimento em Mesa via QR Code */}
-      {tableOrigin && (
-        <div className="space-y-3">
-          <div className="bg-gradient-to-r from-amber-950/80 via-neutral-900 to-red-950/80 border-2 border-amber-500/80 rounded-3xl p-5 shadow-2xl flex flex-col sm:flex-row items-center justify-between gap-4">
-            <div className="flex items-center gap-3.5">
-              <div className="w-12 h-12 rounded-2xl bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-2xl text-amber-400 shrink-0 shadow-inner">
-                🍽️
-              </div>
-              <div>
-                <div className="flex items-center gap-2">
-                  <h3 className="text-white font-black text-base sm:text-lg uppercase tracking-tight">
-                    Atendimento na {tableOrigin}
-                  </h3>
-                  <span className="bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 text-[10px] font-black uppercase px-2 py-0.5 rounded-full">
-                    QR Code Ativo
-                  </span>
-                </div>
-                <p className="text-neutral-300 text-xs mt-0.5">
-                  Faça seus pedidos pelo cardápio. Para encerrar o atendimento, utilize o botão <strong className="text-amber-400">Pedir a Conta</strong>.
-                </p>
-              </div>
-            </div>
-
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 w-full sm:w-auto shrink-0">
-              <button
-                type="button"
-                onClick={() => {
-                  setActiveTab('menu');
-                  const el = document.getElementById('cardapio-itens-anchor');
-                  el?.scrollIntoView({ behavior: 'smooth' });
-                }}
-                className="w-full sm:w-auto bg-gradient-to-r from-red-600 to-red-700 hover:from-red-500 hover:to-red-600 text-white font-black text-xs uppercase px-5 py-3 rounded-2xl shadow-xl shadow-red-950/60 transition flex items-center justify-center gap-2 cursor-pointer border border-red-500/50"
-              >
-                <Plus className="w-4 h-4 stroke-[3]" />
-                <span>+ Pedido no Cardápio</span>
-              </button>
-
-              <button
-                type="button"
-                disabled={isRequestingBill}
-                onClick={handleRequestBill}
-                className={`w-full sm:w-auto font-black text-xs uppercase px-5 py-3 rounded-2xl shadow-xl transition flex items-center justify-center gap-2 cursor-pointer border ${
-                  isBillRequested
-                    ? 'bg-amber-400 text-black border-yellow-300 ring-2 ring-yellow-300 shadow-yellow-950/50 animate-pulse'
-                    : 'bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-400 hover:to-yellow-400 text-black border-amber-300/80 active:scale-95'
-                }`}
-              >
-                <Bell className={`w-4 h-4 ${isBillRequested ? 'animate-bounce stroke-[3]' : 'stroke-[2.5]'}`} />
-                <span>
-                  {isRequestingBill
-                    ? 'Solicitando...'
-                    : isBillRequested
-                    ? '🚨 Conta Solicitada!'
-                    : '🔔 Pedir a Conta'}
-                </span>
-              </button>
-            </div>
-          </div>
-
-          {billRequestSuccess && (
-            <div className="bg-gradient-to-r from-amber-950/90 to-yellow-950/90 border-2 border-yellow-400/90 text-yellow-200 p-4 rounded-2xl flex items-center gap-3 animate-pulse shadow-xl shadow-yellow-950/50">
-              <span className="text-2xl animate-bounce">🚨</span>
-              <div className="flex-1">
-                <p className="font-black text-xs sm:text-sm uppercase tracking-wider text-yellow-300">
-                  {billRequestSuccess}
-                </p>
-                <p className="text-[11px] text-neutral-300 mt-0.5">
-                  O alarme sonoro e luminoso foi ativado no balcão de atendimento.
-                </p>
-              </div>
-            </div>
-          )}
-        </div>
-      )}
-
       <div hidden={activeTab !== 'orders'}>
         <ClientOrders
           myOrderIds={myOrderIds}
@@ -621,7 +533,7 @@ export const ClientMenu: React.FC<ClientMenuProps> = ({
             setMyOrderIds((prev) => prev.filter((id) => id !== deliveredId));
           }}
         />
-      </div>
+      </div></>}
       {activeTab === 'menu' && (
         <>
         <div id="cardapio-itens-anchor" className="w-full max-w-5xl mx-auto space-y-6">
@@ -932,7 +844,7 @@ export const ClientMenu: React.FC<ClientMenuProps> = ({
                     </div>
                   )}
                   <div className="flex justify-between text-base font-black text-white border-t border-[#222] pt-2">
-                    <span>Total a Pagar</span>
+                    <span>{tableOrigin?'Total deste pedido':'Total a pagar'}</span>
                     <span className="text-[#fbbf24] italic">{formatCurrency(cartTotal)}</span>
                   </div>
                 </div>
@@ -972,7 +884,7 @@ export const ClientMenu: React.FC<ClientMenuProps> = ({
                         Atendimento na {tableOrigin}
                       </p>
                       <p className="text-amber-200/60 text-[10px]">
-                        O pedido será enviado diretamente ao balcão.
+                        {billPending?'Conta solicitada. Cancele a solicitação antes de pedir mais.':'Estes itens serão adicionados à conta da mesa.'}
                       </p>
                     </div>
                   </div>
@@ -980,6 +892,7 @@ export const ClientMenu: React.FC<ClientMenuProps> = ({
 
                 {/* Checkout Form */}
                 <form onSubmit={handleSubmitOrder} className="space-y-3 pt-1">
+                  {!tableOrigin && <>
                   <div>
                     <label className="block text-[10px] uppercase font-bold text-neutral-400 mb-1">
                       Seu Nome Completo *
@@ -1105,6 +1018,7 @@ export const ClientMenu: React.FC<ClientMenuProps> = ({
                     <input type="checkbox" checked={whatsappConsent} onChange={e=>setWhatsappConsent(e.target.checked)}/>
                     Quero receber a via deste pedido pelo WhatsApp
                   </label>
+                  </>}
                   {!tableOrigin && (
                     <>
                       <div>
@@ -1155,30 +1069,15 @@ export const ClientMenu: React.FC<ClientMenuProps> = ({
                     </>
                   )}
 
+                  {checkoutError && <p role="alert" className="text-sm text-red-300">{checkoutError}</p>}
                   <button
-                    type="submit" disabled={sending}
+                    type="submit" disabled={sending || billPending}
                     className="w-full bg-white hover:bg-neutral-200 text-black py-3.5 rounded-xl text-xs font-black uppercase tracking-widest transition-all flex items-center justify-center gap-2 shadow-xl mt-3 active:scale-95"
                   >
                     <CheckCircle2 className="w-4 h-4 stroke-[3]" /> {sending ? 'Enviando…' : tableOrigin ? 'Enviar Pedido' : 'Concluir e Enviar Pedido'}
                   </button>
 
-                  {tableOrigin && (
-                    <div className="pt-2 border-t border-neutral-800">
-                      <button
-                        type="button"
-                        onClick={handleRequestBill}
-                        disabled={isRequestingBill}
-                        className={`w-full py-3 rounded-xl text-xs font-black uppercase tracking-wider transition flex items-center justify-center gap-2 cursor-pointer border ${
-                          isBillRequested
-                            ? 'bg-amber-400 text-black border-yellow-300 ring-2 ring-yellow-300 animate-pulse'
-                            : 'bg-gradient-to-r from-amber-600 to-yellow-600 hover:from-amber-500 hover:to-yellow-500 text-black border-amber-400/80 active:scale-95'
-                        }`}
-                      >
-                        <Bell className={`w-4 h-4 ${isBillRequested ? 'animate-bounce stroke-[3]' : 'stroke-[2.5]'}`} />
-                        <span>{isBillRequested ? '🚨 Conta Já Solicitada!' : '🔔 Encerrar e Pedir a Conta'}</span>
-                      </button>
-                    </div>
-                  )}
+
                 </form>
               </div>
             )}
@@ -1193,25 +1092,16 @@ export const ClientMenu: React.FC<ClientMenuProps> = ({
       {/* Mobile Bottom Navigation */}
       <div className="fixed bottom-0 left-0 right-0 bg-[#121212] border-t border-[#222] z-40 lg:hidden flex justify-around items-center p-3 pb-safe">
         <button 
-          onClick={() => setActiveTab('menu')}
+          onClick={() => {setActiveTab('menu');window.scrollTo(0,0)}}
           className={`flex flex-col items-center gap-1 flex-1 ${activeTab === 'menu' ? 'text-[#fbbf24]' : 'text-neutral-500'}`}
         >
           <Home className="w-5 h-5" />
           <span className="text-[10px] font-bold uppercase tracking-wider">Início</span>
         </button>
         {tableOrigin ? (
-          <button
-            type="button"
-            onClick={handleRequestBill}
-            disabled={isRequestingBill}
-            className={`flex flex-col items-center gap-1 flex-1 ${
-              isBillRequested ? 'text-yellow-300 animate-pulse font-black' : 'text-amber-400'
-            }`}
-          >
-            <Bell className={`w-5 h-5 ${isBillRequested ? 'animate-bounce stroke-[2.5]' : ''}`} />
-            <span className="text-[10px] font-bold uppercase tracking-wider">
-              {isBillRequested ? 'Conta Pedida' : 'Pedir Conta'}
-            </span>
+          <button onClick={()=>document.getElementById('mesa-ativa')?.scrollIntoView({block:'center'})}
+            className="flex flex-col items-center gap-1 flex-1 text-amber-400">
+            <Bell size={20}/><span className="text-[10px] font-bold uppercase">{tableOrigin}</span>
           </button>
         ) : (
           <button 
@@ -1271,54 +1161,7 @@ export const ClientMenu: React.FC<ClientMenuProps> = ({
               <CheckCircle2 className="w-12 h-12" />
             </div>
 
-            {tableOrigin ? (
-              <>
-                <div className="space-y-1.5">
-                  <h3 className="text-2xl font-black text-white uppercase italic tracking-tight">
-                    Pedido Enviado ao Balcão!
-                  </h3>
-                  <p className="text-lg sm:text-xl font-black text-[#fbbf24] tracking-tight uppercase italic">
-                    {lastSubmittedOrder.clientName ? `${lastSubmittedOrder.clientName}, seu pedido foi enviado!` : 'Seu pedido foi enviado!'}
-                  </p>
-                  <p className="text-xs text-neutral-300 font-medium pt-1">
-                    Os itens foram encaminhados diretamente ao balcão para a {tableOrigin}.
-                  </p>
-                </div>
 
-                <div className="bg-[#1a1a1a] p-4 rounded-2xl border border-amber-500/30 text-left text-xs space-y-2 text-neutral-300">
-                  <p className="flex items-center gap-2">
-                    <span className="text-amber-400 font-bold">🍽️ Atendimento:</span> {lastSubmittedOrder.origin}
-                  </p>
-                  <p className="flex items-center gap-2">
-                    <span className="text-amber-400 font-bold">👤 Cliente:</span> {lastSubmittedOrder.clientName}
-                  </p>
-                  <p className="text-[11px] text-neutral-400 pt-1 border-t border-neutral-800">
-                    A comanda e o fechamento da conta são gerenciados no balcão. Você pode continuar pedindo normalmente e pedir a conta quando desejar!
-                  </p>
-                </div>
-
-                <div className="space-y-2.5 pt-2">
-                  <button
-                    type="button"
-                    onClick={() => setLastSubmittedOrder(null)}
-                    className="w-full bg-[#dc2626] hover:bg-red-700 text-white py-3.5 rounded-xl text-xs sm:text-sm font-black uppercase tracking-widest transition-all active:scale-95 shadow-xl flex items-center justify-center gap-2 cursor-pointer"
-                  >
-                    <Plus className="w-4 h-4 stroke-[3]" /> Continuar no Cardápio / Mais Itens
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setLastSubmittedOrder(null);
-                      handleRequestBill();
-                    }}
-                    className="w-full bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-400 text-black py-3 rounded-xl text-xs font-black uppercase tracking-widest transition-all border border-amber-400 cursor-pointer flex items-center justify-center gap-2"
-                  >
-                    <Bell className="w-4 h-4 stroke-[2.5]" /> Encerrar e Pedir a Conta
-                  </button>
-                </div>
-              </>
-            ) : (
               <>
                 <div className="space-y-1.5">
                   <h3 className="text-2xl font-black text-white uppercase italic tracking-tight">
@@ -1378,7 +1221,7 @@ export const ClientMenu: React.FC<ClientMenuProps> = ({
                   </button>
                 </div>
               </>
-            )}
+
           </div>
         </div>
       )}

@@ -77,3 +77,7 @@ No aceite de Delivery, o aplicativo calcula o código com o identificador do ped
 Aplique supabase/optional/20261224120000_delivery_payment.sql depois de 20261223120000_delivery_confirmation.sql. A confirmação pelo token registra pagamento e entrega na mesma transação. Confira o crédito ou receba antes de digitar o código. A baixa é operacional e não consulta o banco recebedor. O balcão pode marcar um Pix já recebido. O entregador vê a cobrança existente ou um QR Pix estático com chave da loja e total preenchido. Sem rede, confira com a loja se o cliente já pagou.
 
 O cliente pode cancelar no aparelho de origem até o despacho ou a conclusão. O balcão também pode cancelar em trânsito. Estornos são manuais. Pedidos encerrados saem da tela do cliente. Recarregar a mesma aba mantém a sessão válida. Em aparelho compartilhado, use Sair.
+
+## Mesa por QR • 2.2
+
+Aplique supabase/optional/20261225120000_table_service.sql após as migrações anteriores. Em /cardapio/?table=01, cada envio gera um pedido separado. O balcão aceita e imprime cada rodada. Pronto indica Em mesa até o fechamento. O cliente vê os pedidos deste navegador e o balcão vê a soma de todos os pedidos da mesa. As notificações aparecem no cardápio aberto. Após solicitar a conta, desfaça a solicitação para adicionar itens. O cliente pode cancelar antes de Pronto. Depois, o balcão confere o cancelamento. Teste com python3 tests/table-client.py servindo dist na porta 4194.
