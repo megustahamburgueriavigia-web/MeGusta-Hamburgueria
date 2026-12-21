@@ -539,6 +539,7 @@ export function generateOrderReceiptHtml(order: Order): string {
     lines.push(`Comanda: #${padOrderId(order.id)}`);
     lines.push(`Data/Hora: ${order.dateTime || new Date().toLocaleString('pt-BR')}`);
     lines.push(`Cliente: ${order.clientName.toUpperCase()}`);
+    if (order.customerLabel) lines.push(order.customerLabel);
     if (order.subComandaCode) {
       lines.push(`Sub-comanda: ${order.subComandaCode}`);
     }
@@ -581,6 +582,7 @@ export function generateOrderReceiptHtml(order: Order): string {
     lines.push(centerText('RETIRADA NO BALCAO', WIDTH));
     lines.push(centerText('================================', WIDTH));
     lines.push(`CLIENTE: ${order.clientName.toUpperCase()}`);
+    if (order.customerLabel) lines.push(order.customerLabel);
     if (order.deliveryDetails?.phone) {
       lines.push(`Contato: ${order.deliveryDetails.phone}`);
     }
@@ -633,6 +635,7 @@ export function generateOrderReceiptHtml(order: Order): string {
     lines.push(centerText('================================', WIDTH));
     lines.push(`Data/Hora: ${order.dateTime || new Date().toLocaleString('pt-BR')}`);
     lines.push(`Cliente: ${order.clientName.toUpperCase()}`);
+    if (order.customerLabel) lines.push(order.customerLabel);
     if (order.deliveryDetails?.phone) {
       lines.push(`Contato: ${order.deliveryDetails.phone}`);
     }

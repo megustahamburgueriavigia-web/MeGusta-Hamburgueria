@@ -1,3 +1,4 @@
+import {labelOrders} from './lib/customerHistory'
 import {randomDeliveryToken} from './lib/deliveryToken'
 import {orderPix} from './lib/orderPix'
 import {startRoute,clearRoute,lastRoute,saveRoute} from './lib/courierSession';
@@ -152,6 +153,27 @@ export default function App() {
     };
   }, []);
 
+  const alerts = (window as Window & {MeGustaAlerts?:{watch(active:boolean):void,incoming():void}}).MeGustaAlerts
+  useEffect(()=>{
+    if(!alerts || !isStaffRoute || !supabase || !currentUser || currentUser.role==='entregador') return
+    const db=supabase
+    let busy=false, active=true
+    const bridge=window as Window & {mgCheckOrders?:()=>void}
+    // Android wakes this fallback when WebView timers or Realtime are suspended.
+    bridge.mgCheckOrders=async()=>{
+      if(busy || initialLoadRef.current) return
+      busy=true
+      try {
+        const {data}=await db.from('orders').select('id').eq('status','Novo').order('id',{ascending:false}).limit(50).abortSignal(AbortSignal.timeout(10000))
+        if(active && data?.some(row=>!prevOrderIdsRef.current.has(Number(row.id))))
+          window.dispatchEvent(new Event('mg:delivery-sync'))
+      } catch { /* retry on the next native tick */ }
+      finally {busy=false}
+    }
+    alerts.watch(true)
+    return ()=>{active=false;delete bridge.mgCheckOrders;alerts.watch(false)}
+  },[currentUser,alerts])
+
   // Initialize Database (Supabase or fallback) and subscribe to realtime updates
   useEffect(() => {
     if (!isStaffRoute) return watchMenu(setFreshMenu,(products,categories,open)=>{
@@ -163,7 +185,7 @@ export default function App() {
 
     const unsubscribeOrders = !isStaffRoute ? () => {} : subscribeOrders((firebaseOrders) => {
 
-      setOrders(firebaseOrders);
+      setOrders(currentUser.role==='entregador' ? firebaseOrders : labelOrders(firebaseOrders));
       if (!supabase) saveOrders(firebaseOrders);
 
       // Check if a new order was added or if an order became Pronto
@@ -200,7 +222,7 @@ export default function App() {
         if (role) {
           if (hasNew) {
             if (role === 'balcao' || role === 'master') {
-              playNewOrderChime();
+              if(alerts && document.hidden) alerts.incoming(); else playNewOrderChime();
               setHasPendingAlert(true);
               if (newestId) setLatestOrderId(newestId);
             }
@@ -408,7 +430,7 @@ export default function App() {
     }
 
     if (isStaffRoute && !finalOrder.replayed && finalOrder.status === 'Em Preparação') {
-      void issueReceipt(finalOrder);
+      void issueReceipt(labelOrders([finalOrder,...orders])[0]);
     }
     return finalOrder;
   };

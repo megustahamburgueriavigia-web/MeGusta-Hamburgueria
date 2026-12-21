@@ -17,6 +17,30 @@ public final class Painel extends Activity {
     private static final String HOST = "appassets.androidplatform.net";
     private static final String PANEL = "https://" + HOST + "/painel/";
     private WebView panel;
+    private boolean shift,hidden;
+    private final android.os.Handler timer=new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable watch=new Runnable(){
+        public void run(){
+            if(!shift || !hidden) return;
+            if(PANEL.equals(panel.getUrl())) panel.evaluateJavascript("window.mgCheckOrders?.();void 0",null);
+            timer.postDelayed(this,15000);
+        }
+    };
+    private void monitoring(boolean active) {
+        shift=active;
+        Intent service=new Intent(this,Alertas.class);
+        timer.removeCallbacks(watch);
+        if(!active){stopService(service);return;}
+        Alertas.setup(this);
+        if(android.os.Build.VERSION.SDK_INT>=33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=0)
+            requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},23);
+        try { startForegroundService(service); }
+        catch(RuntimeException e){ Toast.makeText(this,"Reabra o painel para ativar os alertas",Toast.LENGTH_LONG).show(); }
+        if(hidden) timer.post(watch);
+    }
+    @Override protected void onStop(){super.onStop();hidden=true;if(shift)timer.post(watch);}
+    @Override protected void onStart(){super.onStart();hidden=false;timer.removeCallbacks(watch);}
+
     private ValueCallback<Uri[]> picker;
 
     @Override protected void onCreate(Bundle state) {
@@ -45,6 +69,17 @@ public final class Painel extends Activity {
             panel.loadUrl(PANEL);
           }
         });
+        panel.addJavascriptInterface(new Object(){
+            @JavascriptInterface public void watch(final boolean active){
+                timer.post(new Runnable(){public void run(){if(PANEL.equals(panel.getUrl())) monitoring(active);}});
+            }
+            @JavascriptInterface public void incoming(){
+                timer.post(new Runnable(){public void run(){
+                    if(shift && PANEL.equals(panel.getUrl()))
+                        Alertas.setup(Painel.this).notify(2,Alertas.message(Painel.this,Alertas.ALERT,"Novo pedido no balcão"));
+                }});
+            }
+        },"MeGustaAlerts");
         panel.setWebViewClient(new WebViewClient() {
             @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest req) {
                 Uri uri = req.getUrl();
@@ -165,6 +200,7 @@ public final class Painel extends Activity {
     @Override protected void onDestroy() {
         if (picker != null) picker.onReceiveValue(null);
         if (receipt != null) receipt.destroy();
+        monitoring(false);
         panel.destroy();
         super.onDestroy();
     }

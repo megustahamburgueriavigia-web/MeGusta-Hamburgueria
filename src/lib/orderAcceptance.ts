@@ -6,11 +6,18 @@ import type {Order} from '../types'
 
 export async function issueReceipt(order:Order) {
   const copy = supabase!.functions.invoke('order-copy',{body:{id:order.id}})
-    .then(({error,data})=>error ? 'Confira a via do cliente. Envio não confirmado.' : data?.message)
-    .catch(()=> 'Envio não confirmado. Confira a conexão.')
+    .then(({error,data})=>error ? {message:'Confira a via do cliente. Envio não confirmado.'} : data)
+    .catch(()=> ({message:'Envio não confirmado. Confira a conexão.'}))
   const print = await autoPrintOrderOnAccept(order).catch(()=>({success:false}))
-  const notice = [print.success ? '' : 'Reimprima a comanda no balcão.', await copy].filter(Boolean)
-  if (notice.length) alert('Pedido aceito. '+notice.join(' '))
+  const result=await copy
+  const notice = [print.success ? '' : 'Reimprima a comanda no balcão.', result?.message].filter(Boolean)
+  if(result?.manual && /^55[1-9]\d{9,10}$/.test(result.manual.phone)) {
+    if(confirm('Pedido aceito. '+notice.join(' ')+' Abrir a via no WhatsApp para enviar manualmente?')){
+      const link='https://wa.me/'+result.manual.phone+'?text='+encodeURIComponent(result.manual.text)
+      if(location.hostname==='appassets.androidplatform.net') location.href=link
+      else window.open(link,'_blank','noopener,noreferrer')
+    }
+  } else if (notice.length) alert('Pedido aceito. '+notice.join(' '))
 }
 
 export async function acceptOrder(order:Order,paid:boolean) {
@@ -27,5 +34,5 @@ export async function acceptOrder(order:Order,paid:boolean) {
     alert('Pedido alterado ou conexão indisponível. Confira a esteira antes de reimprimir.')
     return
   }
-  await issueReceipt(fromOrderRow(data))
+  await issueReceipt({...fromOrderRow(data),customerLabel:order.customerLabel})
 }

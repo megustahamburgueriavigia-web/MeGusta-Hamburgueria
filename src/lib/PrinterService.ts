@@ -305,6 +305,7 @@ export class PrinterService {
     if (order.paid) pushLine(`*** PAGO VIA ${order.paymentMethod.toUpperCase()} ***`);
     pushLine(`Data/Hora: ${order.dateTime}`);
     pushLine(`Cliente: ${order.clientName.toUpperCase()}`);
+    if(order.customerLabel) pushLine(order.customerLabel);
     if ((order as any).customerPhone) pushLine(`Tel: ${(order as any).customerPhone}`);
     pushLine('-'.repeat(WIDTH));
 

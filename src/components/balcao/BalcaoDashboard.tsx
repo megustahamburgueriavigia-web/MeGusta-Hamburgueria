@@ -715,7 +715,7 @@ export const BalcaoDashboard: React.FC<BalcaoDashboardProps> = ({
                       <div className="flex items-center justify-between text-xs text-neutral-300 gap-2 truncate">
                         <span className="font-black text-white uppercase truncate flex items-center gap-1.5">
                           <span>👤</span>
-                          <span className="truncate">{order.clientName}</span>
+                          <span className="truncate">{order.clientName}{order.customerLabel && <small className="block text-amber-400">{order.customerLabel}</small>}</span>
                         </span>
                         <span className="text-[11px] text-neutral-400 font-mono shrink-0">
                           {order.deliveryDetails?.phone ? `📞 ${order.deliveryDetails.phone}` : ''}
@@ -992,7 +992,7 @@ export const BalcaoDashboard: React.FC<BalcaoDashboardProps> = ({
                       <div className="flex items-center justify-between text-xs text-neutral-300 gap-2 truncate">
                         <span className="font-black text-white uppercase truncate flex items-center gap-1.5">
                           <span>👤</span>
-                          <span className="truncate">{order.clientName}</span>
+                          <span className="truncate">{order.clientName}{order.customerLabel && <small className="block text-amber-400">{order.customerLabel}</small>}</span>
                         </span>
                         <span className="text-[11px] text-neutral-400 font-mono shrink-0">
                           {order.deliveryDetails?.phone ? `📞 ${order.deliveryDetails.phone}` : ''}
@@ -1188,7 +1188,7 @@ export const BalcaoDashboard: React.FC<BalcaoDashboardProps> = ({
                       <div className="flex items-center justify-between text-xs text-neutral-300 gap-2 truncate">
                         <span className="font-black text-white uppercase truncate flex items-center gap-1.5">
                           <span>👤</span>
-                          <span className="truncate">{order.clientName}</span>
+                          <span className="truncate">{order.clientName}{order.customerLabel && <small className="block text-amber-400">{order.customerLabel}</small>}</span>
                         </span>
                         <span className="text-[11px] text-neutral-400 font-mono shrink-0">
                           {order.deliveryDetails?.phone ? `📞 ${order.deliveryDetails.phone}` : ''}

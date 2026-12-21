@@ -8,9 +8,10 @@ new Function('exports','require','window','localStorage',js)(printer,
   name=>name==='./PrinterService'?{defaultPrinterService:service}:{},{},{getItem:()=>null})
 async function run(){
  for(const origin of ['Delivery','Mesa 1','Retirada no Balcão']){
-  const order={id:100+jobs.length,origin,clientName:'Teste',dateTime:'19:00',paymentMethod:'PIX',
+  const order={customerLabel:'CLIENTE RECORRENTE',id:100+jobs.length,origin,clientName:'Teste',dateTime:'19:00',paymentMethod:'PIX',
     items:[{name:'Burger',quantity:1,price:32}],deliveryDetails:{address:'Rua Teste',number:'1',neighborhood:'Centro',phone:'91900000000'},deliveryToken:'8472',total:32}
   const html=printer.generateOrderReceiptHtml(order)
+  assert.match(html,/CLIENTE RECORRENTE/)
   assert.match(html,/Burger/i)
   assert(!html.includes(order.deliveryToken))
   assert.equal((await printer.autoPrintOrderOnAccept(order)).method,'bluetooth')

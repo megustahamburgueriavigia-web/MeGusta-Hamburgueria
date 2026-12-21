@@ -1,4 +1,4 @@
-import {createPix} from '../_shared/mercadoPago.ts'
+import {generatePixPayload} from '../_shared/pix.ts'
 import {createClient} from 'npm:@supabase/supabase-js@2.120.1'
 const env = (key:string) => Deno.env.get(key)
 const headers = {'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization, apikey, content-type, x-client-info','Access-Control-Allow-Methods':'POST, OPTIONS'}
@@ -23,24 +23,26 @@ Deno.serve(async req=>{
       .eq('id',id).eq('status','Em Preparação').is('receipt_claimed_at',null).select().single()
     if(!o) return reply(409,'Pedido já processado ou indisponível')
     const notes:string[]=[]
-    let pix=''
+    let manual: {phone:string,text:string}|undefined
+    let pix='', key=''
     const info=o.delivery_details || {}
     if(!o.paid && o.payment_method==='PIX' && !o.origin.startsWith('Mesa')){
-      const access=env('MERCADO_PAGO_ACCESS_TOKEN')
-      if(!access) notes.push('Pix indisponível. Configure o Mercado Pago antes de cobrar.')
-      else if(!info.payerEmail) notes.push('Sem e-mail para Pix. Combine o pagamento com o cliente.')
-      else try {
-        const code=await createPix(access,id,Number(o.total),info.payerEmail)
+      try {
+        const {data:setting}=await db.from('settings').select('value').eq('key','pix_config').single()
+        const {chave,nome}=setting?.value||{}
+        if(!chave?.trim() || !nome?.trim()) throw Error()
+        const code=generatePixPayload(chave,nome,'VIGIA',Number(o.total),String(id))
         const {error}=await db.from('orders').update({pix_payload:code})
           .eq('id',id).eq('paid',false).eq('total',o.total).in('status',['Em Preparação','Pronto','Saiu para Entrega']).select('id').single()
         if(error) throw Error()
         pix=code
-      } catch { notes.push('Pix não confirmado. Confira o Mercado Pago antes de cobrar novamente.') }
+        key=chave.trim()
+      } catch { notes.push('Pix indisponível. Confira a chave da loja e o valor no balcão.') }
     }
     const token=env('WHATSAPP_ACCESS_TOKEN'), sender=env('WHATSAPP_PHONE_NUMBER_ID')
     const phone=String(o.client_phone||info.phone||'').replace(/\D/g,'')
+    if(!phone) return reply(200,notes.join(' '))
     if(!info.whatsappConsent || !/^(55)?[1-9]\d{9,10}$/.test(phone)) notes.push('Sem autorização ou número para WhatsApp.')
-    else if(!token || !sender) notes.push('Configure o WhatsApp Business.')
     else try {
       const summary=o.items.map((item:any)=>{
         const extra=(item.addons||[]).map((a:any)=>a.quantity+'x '+a.name).join(', ')
@@ -51,8 +53,10 @@ Deno.serve(async req=>{
       const confirmation=o.origin==='Delivery'
         ? String(id)+' • 🔐 TOKEN DE ENTREGA: '+o.delivery_token+' • Mostre somente ao receber o pedido'
         : String(id)
-      const fields=[confirmation,summary,reais(o.total),o.paid?'Pago':o.payment_method,pix||'Sem código Pix disponível']
+      const fields=[confirmation,summary,reais(o.total),o.payment_method+(o.paid?' • Pago':key?' • Chave Pix: '+key:''),pix||(o.paid?'Pagamento recebido':o.payment_method==='PIX'?'Consulte o balcão':'Pagamento na entrega ou retirada')]
       const parameters=fields.map(text=>({type:'text',text:text.replace(/\s+/g,' ').trim()}))
+      manual={phone:phone.length<=11?'55'+phone:phone,text:['🍔 Me Gusta • Pedido confirmado #'+confirmation,summary,'Total: '+fields[2],fields[3],pix?'Pix Copia e Cola:':'',fields[4]].filter(Boolean).join('\n')}
+      if(!token || !sender) throw Error()
       const res=await fetch('https://graph.facebook.com/v24.0/'+sender+'/messages',{
         method:'POST',signal:AbortSignal.timeout(12000),
         headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
@@ -60,7 +64,11 @@ Deno.serve(async req=>{
           template:{name:env('WHATSAPP_TEMPLATE')||'megusta_pedido_aceito',language:{code:'pt_BR'},components:[{type:'body',parameters}]}})
       })
       if(!res.ok || !(await res.json()).messages?.[0]?.id) throw Error()
-    } catch { notes.push('Envio ao WhatsApp não confirmado. Confira o número e o modelo aprovado.') }
+      manual=undefined
+    } catch {
+      notes.push(!token || !sender?'WhatsApp Business sem configuração.':'Envio automático não confirmado. Confira antes de reenviar.')
+      if(manual) return Response.json({message:notes.join(' '),manual},{headers})
+    }
     return reply(200,notes.join(' '))
   } catch { return reply(500,'Falha ao emitir a via do cliente.') }
 })

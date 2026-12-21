@@ -4,7 +4,7 @@ cd "$(dirname "$0")"
 : "${BUILD_TOOLS:?}" "${ANDROID_JAR:?}" "${ECJ:?}" "${KEYSTORE:?}" "${PASSFILE:?}"
 out=$(mktemp -d)
 mkdir -p "$out/classes"
-java -jar "$ECJ" -proc:none -encoding UTF-8 -8 -bootclasspath "$ANDROID_JAR" -d "$out/classes" Painel.java
+java -jar "$ECJ" -proc:none -encoding UTF-8 -8 -bootclasspath "$ANDROID_JAR" -d "$out/classes" Painel.java Alertas.java
 "$BUILD_TOOLS/d8" --lib "$ANDROID_JAR" --min-api 26 --output "$out" "$out/classes/br/com/megusta/vigia/painel/"*.class
 : "${BUNDLETOOL:?}"
 mkdir -p "$out/base/manifest" "$out/base/dex" "$out/base/assets/painel" "$out/base/assets/assets"
