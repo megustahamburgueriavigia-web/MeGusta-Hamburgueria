@@ -1,0 +1,36 @@
+const ts=require('typescript'), fs=require('node:fs'), assert=require('node:assert/strict')
+function load(file,window={}){
+ const code=fs.readFileSync('src/lib/'+file+'.ts','utf8')
+ const exports={}
+ new Function('exports','require','window',ts.transpile(code,{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}))(exports,()=>({default:'data:audio/mpeg;base64,AA=='}),window)
+ return exports
+}
+const {nextAlert}=load('orderAlerts')
+const orders=[3,2,1].map(id=>({id,status:'Novo'}))
+const muted=new Set()
+assert.equal(nextAlert(orders,muted),1)
+muted.add(2)
+assert.equal(nextAlert(orders,muted),1)
+muted.add(1)
+assert.equal(nextAlert(orders,muted),3)
+orders[0].status='Em Preparação'
+assert.equal(nextAlert(orders,muted),undefined)
+orders.push({id:4,status:'Novo'})
+assert.equal(nextAlert(orders,muted),4)
+orders[3].status='Cancelado'
+assert.equal(nextAlert(orders,muted),undefined)
+let calls=[]
+class AudioContext {
+ decodeAudioData(){return Promise.resolve({})}
+ createBufferSource(){return {connect(){},start(){calls.push(this.loop)},stop(){calls.push('stop')},disconnect(){}}}
+}
+const {startOrderBell}=load('audioAlert',{AudioContext,clearInterval})
+;(async()=>{
+ startOrderBell()()
+ const stop=startOrderBell()
+ await new Promise(resolve=>setTimeout(resolve,100))
+ assert.deepEqual(calls,[true])
+ stop()
+ assert.deepEqual(calls,[true,'stop'])
+ console.log('OK fila, cancelamento, aceite, repetição e interrupção')
+})()

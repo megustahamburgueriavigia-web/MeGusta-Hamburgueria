@@ -1,3 +1,4 @@
+import {nextAlert} from './lib/orderAlerts'
 import {labelOrders} from './lib/customerHistory'
 import {randomDeliveryToken} from './lib/deliveryToken'
 import {orderPix} from './lib/orderPix'
@@ -56,7 +57,7 @@ import { StaffLoginPage } from './components/StaffLoginPage';
 import { AlertBanner } from './components/AlertBanner';
 import { ClientMenu } from './components/client/ClientMenu';
 import {
-  playNewOrderChime,
+  startOrderBell,
   playOrderReadyChime,
   playCancelOrderChime,
   playBillRequestedChime,
@@ -117,8 +118,14 @@ export default function App() {
   const [tables, setTables] = useState<Table[]>(() => supabase ? [] : loadTables());
 
   // Audio, Alert & Store Status State
-  const [hasPendingAlert, setHasPendingAlert] = useState<boolean>(false);
-  const [latestOrderId, setLatestOrderId] = useState<number | undefined>(undefined);
+  const [billAlert,setBillAlert]=useState(false)
+  const [muted,setMuted]=useState<Set<number>>(()=>new Set())
+  const latestOrderId=isStaffRoute && (currentUser?.role==='balcao'||currentUser?.role==='master')
+    ? nextAlert(orders,muted) : undefined
+  const hasPendingAlert=latestOrderId!==undefined || billAlert
+  function silence(id:number) {setMuted(prev=>prev.has(id)?prev:new Set(prev).add(id))}
+  function acknowledge(){if(latestOrderId!==undefined) silence(latestOrderId); else setBillAlert(false)}
+  useEffect(()=>{if(!currentUser){setMuted(new Set());setBillAlert(false)}},[currentUser])
   const [ordersLive,setOrdersLive] = useState(false);
   const [storeReady,setStoreReady] = useState(false);
   const [changingStore,setChangingStore] = useState(false);
@@ -153,7 +160,7 @@ export default function App() {
     };
   }, []);
 
-  const alerts = (window as Window & {MeGustaAlerts?:{watch(active:boolean):void,incoming():void}}).MeGustaAlerts
+  const alerts = (window as Window & {MeGustaAlerts?:{watch(active:boolean):void,ring(id:string):void}}).MeGustaAlerts
   useEffect(()=>{
     if(!alerts || !isStaffRoute || !supabase || !currentUser || currentUser.role==='entregador') return
     const db=supabase
@@ -174,6 +181,25 @@ export default function App() {
     return ()=>{active=false;delete bridge.mgCheckOrders;alerts.watch(false)}
   },[currentUser,alerts])
 
+  useEffect(()=>{
+    if(latestOrderId===undefined) return
+    const id=latestOrderId
+    const bridge=window as Window & {mgSilence?:(order:string)=>void}
+    const volume=(e:KeyboardEvent)=>{
+      if(!e.repeat && ['AudioVolumeUp','AudioVolumeDown','VolumeUp','VolumeDown'].includes(e.key)) silence(id)
+    }
+    window.addEventListener('keydown',volume)
+    bridge.mgSilence=order=>{if(order===String(id)) silence(id)}
+    const stop=alerts?.ring ? undefined : startOrderBell()
+    alerts?.ring?.(String(id))
+    return ()=>{
+      window.removeEventListener('keydown',volume)
+      delete bridge.mgSilence
+      stop?.()
+      alerts?.ring?.('')
+    }
+  },[latestOrderId,alerts,currentUser])
+
   // Initialize Database (Supabase or fallback) and subscribe to realtime updates
   useEffect(() => {
     if (!isStaffRoute) return watchMenu(setFreshMenu,(products,categories,open)=>{
@@ -193,20 +219,13 @@ export default function App() {
       const currentStatuses: Record<number, string> = {};
       
       if (!initialLoadRef.current) {
-        let hasNew = false;
-        let newestId: number | undefined;
         let becamePronto = false;
         let becameCanceled = false;
 
         for (const o of firebaseOrders) {
           currentStatuses[o.id] = o.status;
           
-          if (!prevOrderIdsRef.current.has(o.id)) {
-            if (o.status !== 'Finalizado' && o.status !== 'Cancelado' && o.status !== 'Arquivado') {
-                hasNew = true;
-                newestId = o.id;
-            }
-          } else {
+          if (prevOrderIdsRef.current.has(o.id)) {
             const oldStatus = prevOrderStatusesRef.current[o.id];
             if (oldStatus !== 'Pronto' && o.status === 'Pronto') {
               becamePronto = true;
@@ -220,13 +239,7 @@ export default function App() {
         // Only play audio alerts for specific roles
         const role = currentUserRef.current?.role;
         if (role) {
-          if (hasNew) {
-            if (role === 'balcao' || role === 'master') {
-              if(alerts && document.hidden) alerts.incoming(); else playNewOrderChime();
-              setHasPendingAlert(true);
-              if (newestId) setLatestOrderId(newestId);
-            }
-          } else if (becameCanceled) {
+          if (becameCanceled) {
             if (role === 'balcao' || role === 'master') {
               playCancelOrderChime();
             }
@@ -270,7 +283,7 @@ export default function App() {
               `🚨 MESA ${t.number} - PEDIU A CONTA!`,
               `${t.clientName ? t.clientName + ' na ' : ''}Mesa ${t.number} está solicitando a conta no balcão!`
             );
-            setHasPendingAlert(true);
+            setBillAlert(true);
           }
         }
       }
@@ -422,11 +435,6 @@ export default function App() {
     if (!finalOrder) {
       if (isStaffRoute) alert("Envio sem confirmação. Confira a esteira antes de reenviar.");
       return;
-    }
-
-    if (currentUser?.role === 'balcao' || currentUser?.role === 'master') {
-      setHasPendingAlert(true);
-      setLatestOrderId(finalOrder.id);
     }
 
     if (isStaffRoute && !finalOrder.replayed && finalOrder.status === 'Em Preparação') {
@@ -621,7 +629,7 @@ export default function App() {
         onOpenLogin={() => {}}
         onLogout={handleLogout}
         hasPendingAlert={isStaffView ? hasPendingAlert : false}
-        onAcknowledgeAlert={() => setHasPendingAlert(false)}
+        onAcknowledgeAlert={acknowledge}
         isStoreOpen={isStoreOpen}
         onToggleStoreOpen={canToggle ? handleToggleStoreOpen : undefined}
       />
@@ -630,7 +638,7 @@ export default function App() {
       {isStaffView && (
         <AlertBanner
           hasPendingAlert={hasPendingAlert}
-          onAcknowledge={() => setHasPendingAlert(false)}
+          onAcknowledge={acknowledge}
           latestOrderId={latestOrderId}
         />
       )}
@@ -650,6 +658,7 @@ export default function App() {
 
         {isStaffView && activeStaffView === 'balcao-dashboard' && currentUser && (
           <BalcaoDashboard
+            onSilence={silence} ringingId={latestOrderId}
             storeOpen={isStoreOpen}
             storeReady={storeReady}
             storeBusy={changingStore}

@@ -23,7 +23,41 @@ function loadBell(ctx: AudioContext) {
     .catch(error=>{bell=undefined; throw error})
 }
 
+let ringing=false
+export function startOrderBell(){
+  ringing=true
+  let stopped=false
+  let source:AudioBufferSourceNode|undefined
+  let fallback:number|undefined
+  async function start(){
+    try{
+      const ctx=getAudioContext()
+      const buffer=await loadBell(ctx)
+      if(stopped) return
+      playing?.stop()
+      source=ctx.createBufferSource()
+      source.buffer=buffer
+      source.loop=true
+      source.connect(ctx.destination)
+      source.start()
+    }catch{
+      if(stopped) return
+      playFallbackRing()
+      fallback=window.setInterval(playFallbackRing,4000)
+    }
+  }
+  void start()
+  return ()=>{
+    stopped=true
+    ringing=false
+    window.clearInterval(fallback)
+    source?.stop()
+    source?.disconnect()
+  }
+}
+
 export async function playNewOrderChime() {
+  if(ringing) return
   try {
     const ctx=getAudioContext()
     const buffer=await loadBell(ctx)

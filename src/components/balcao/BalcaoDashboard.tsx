@@ -40,6 +40,8 @@ import { EntregasPanel } from '../entregas/EntregasPanel';
 import { PedidosRecebidosPanel } from './PedidosRecebidosPanel';
 
 interface BalcaoDashboardProps {
+  onSilence:(id:number)=>void;
+  ringingId?:number;
   storeOpen: boolean;
   storeReady: boolean;
   storeBusy: boolean;
@@ -63,7 +65,7 @@ interface BalcaoDashboardProps {
 }
 
 export const BalcaoDashboard: React.FC<BalcaoDashboardProps> = ({
-  storeOpen, storeReady, storeBusy, ordersLive, onToggleStoreOpen,
+  onSilence, ringingId, storeOpen, storeReady, storeBusy, ordersLive, onToggleStoreOpen,
   orders,
   products,
   categories = [],
@@ -496,11 +498,11 @@ export const BalcaoDashboard: React.FC<BalcaoDashboardProps> = ({
             />
           </div>
           <button
-            onClick={() => playNewOrderChime()}
+            onClick={() => ringingId===undefined ? playNewOrderChime() : onSilence(ringingId)}
             className="flex-1 sm:flex-initial bg-[#1a1a1a] hover:bg-neutral-800 text-[#fbbf24] px-4 py-3 rounded-xl text-xs font-bold transition flex items-center justify-center gap-2 border border-[#333] active:scale-95 shadow"
             title="Clique para testar o som de chamada e ativar o áudio no navegador"
           >
-            <Volume2 className="w-4 h-4 text-[#fbbf24]" /> Alerta
+            <Volume2 className="w-4 h-4 text-[#fbbf24]" /> {ringingId===undefined ? "Alerta" : "Silenciar #"+padOrderId(ringingId)}
           </button>
 
           <button
@@ -678,6 +680,7 @@ export const BalcaoDashboard: React.FC<BalcaoDashboardProps> = ({
                   return (
                     <div
                       key={order.id}
+                      onClickCapture={() => onSilence(order.id)}
                       onClick={() => toggleExpandOrder(order.id)}
                       className="bg-[#151515] border-2 border-amber-400/90 hover:border-amber-300 p-3.5 sm:p-4 rounded-2xl space-y-3 transition-all duration-200 shadow-xl shadow-amber-950/40 ring-1 ring-amber-400/30 cursor-pointer relative group"
                     >

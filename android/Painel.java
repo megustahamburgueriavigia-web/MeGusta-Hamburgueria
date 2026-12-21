@@ -17,6 +17,68 @@ public final class Painel extends Activity {
     private static final String HOST = "appassets.androidplatform.net";
     private static final String PANEL = "https://" + HOST + "/painel/";
     private WebView panel;
+    private String sounding="";
+    private android.media.MediaPlayer player;
+    private int volume;
+    private final Runnable observeVolume=new Runnable(){
+        public void run(){
+            if(sounding.isEmpty()) return;
+            int now=notificationVolume();
+            if(hidden && now!=volume){ silence(sounding);return; }
+            volume=now;
+            timer.postDelayed(this,300);
+        }
+    };
+    private int notificationVolume(){
+        android.media.AudioManager a=getSystemService(android.media.AudioManager.class);
+        return a.getStreamVolume(android.media.AudioManager.STREAM_NOTIFICATION)*1000+
+            a.getStreamVolume(android.media.AudioManager.STREAM_MUSIC);
+    }
+    private void stopBell(){
+        timer.removeCallbacks(observeVolume);
+        if(player!=null){player.release();player=null;}
+        sounding="";
+        getSystemService(android.app.NotificationManager.class).cancel(2);
+    }
+    private void ringOrder(String id){
+        stopBell();
+        if(!shift || id==null || !id.matches("[0-9]{1,16}")) return;
+        sounding=id;
+        volume=notificationVolume();
+        timer.post(observeVolume);
+        android.app.NotificationManager m=Alertas.setup(this);
+        android.app.NotificationChannel channel=m.getNotificationChannel(Alertas.ALERT);
+        m.notify(2,Alertas.message(this,Alertas.ALERT,"Novo pedido #"+id,id));
+        if(channel==null || channel.getSound()==null || channel.getImportance()<3 ||
+           !m.areNotificationsEnabled() || m.getCurrentInterruptionFilter()!=android.app.NotificationManager.INTERRUPTION_FILTER_ALL ||
+           getSystemService(android.media.AudioManager.class).getRingerMode()!=android.media.AudioManager.RINGER_MODE_NORMAL) return;
+        try{
+            player=new android.media.MediaPlayer();
+            player.setAudioAttributes(channel.getAudioAttributes());
+            player.setDataSource(this,channel.getSound());
+            player.setLooping(true);
+            player.prepare();
+            player.start();
+        }catch(Exception e){if(player!=null)player.release();player=null;}
+    }
+    void silence(String id){
+        if(sounding.isEmpty() || !sounding.equals(id)) return;
+        stopBell();
+        if(PANEL.equals(panel.getUrl()))
+            panel.evaluateJavascript("window.mgSilence?.('"+id+"');void 0",null);
+    }
+    @Override protected void onNewIntent(Intent intent){
+        super.onNewIntent(intent);
+        silence(intent.getStringExtra("order"));
+    }
+    @Override public boolean dispatchKeyEvent(android.view.KeyEvent event){
+        int k=event.getKeyCode();
+        if((k==24 || k==25) && !sounding.isEmpty()){
+            if(event.getAction()==0 && event.getRepeatCount()==0) silence(sounding);
+            return true;
+        }
+        return super.dispatchKeyEvent(event);
+    }
     private boolean shift,hidden;
     private final android.os.Handler timer=new android.os.Handler(android.os.Looper.getMainLooper());
     private final Runnable watch=new Runnable(){
@@ -30,7 +92,8 @@ public final class Painel extends Activity {
         shift=active;
         Intent service=new Intent(this,Alertas.class);
         timer.removeCallbacks(watch);
-        if(!active){stopService(service);return;}
+        if(!active){stopBell();stopService(service);return;}
+        Alertas.owner=new java.lang.ref.WeakReference<Painel>(this);
         Alertas.setup(this);
         if(android.os.Build.VERSION.SDK_INT>=33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=0)
             requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},23);
@@ -73,10 +136,10 @@ public final class Painel extends Activity {
             @JavascriptInterface public void watch(final boolean active){
                 timer.post(new Runnable(){public void run(){if(PANEL.equals(panel.getUrl())) monitoring(active);}});
             }
-            @JavascriptInterface public void incoming(){
+            @JavascriptInterface public void ring(final String id){
                 timer.post(new Runnable(){public void run(){
                     if(shift && PANEL.equals(panel.getUrl()))
-                        Alertas.setup(Painel.this).notify(2,Alertas.message(Painel.this,Alertas.ALERT,"Novo pedido no balcão"));
+                        ringOrder(id);
                 }});
             }
         },"MeGustaAlerts");
