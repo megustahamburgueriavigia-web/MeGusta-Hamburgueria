@@ -1,3 +1,4 @@
+import {customerNote} from '../../lib/itemNotes'
 import React, { useState, useMemo } from 'react';
 import { Order, PaymentMethod, PixConfig } from '../../types';
 import {
@@ -845,8 +846,9 @@ export const PedidosRecebidosPanel: React.FC<PedidosRecebidosPanelProps> = ({
                           <div className="space-y-1 max-h-24 overflow-y-auto pr-1">
                             {order.items?.map((it, idx) => (
                               <div key={idx} className="flex justify-between text-neutral-300">
-                                <span className="truncate pr-2">
+                                <span className="min-w-0 break-words pr-2">
                                   {it.quantity}x {it.name}
+                                  {customerNote(it) && <small className="block text-amber-300">Obs: {it.notes}</small>}
                                   {it.comboDetails && (
                                     <span className="text-[9px] text-amber-300 block pl-3">
                                       🍟 Batata • {it.comboDetails.drinkName}

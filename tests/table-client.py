@@ -15,6 +15,7 @@ def route(r):
     if 'submit_menu_order' in u:
         o=r.request.post_data_json['p_order']
         assert o['origin']=='Mesa 01' and not o['clientPhone'] and o['clientName']=='Mesa 01' and o['total']==32
+        assert o['items'][0]['notes']=='Sem cebola'
         data=dict(o,id=100+len(orders))
         orders.append(data)
     if 'table_service' in u:data=dict(orders=orders,bill=bill,canUndo=bill)
@@ -34,7 +35,11 @@ with sync_playwright() as w:
     def btn(name):return p.get_by_role('button',name=name,exact=True)
     def send():
         btn('Adicionar ao Pedido').first.click()
+        p.get_by_placeholder('Ex. Sem cebola, molho à parte').fill('Sem gelo')
+        p.get_by_role('button',name='Adicionar ao carrinho').click()
         p.get_by_text('Carrinho',exact=True).first.click()
+        p.get_by_text('Obs: Sem gelo',exact=True).click()
+        p.get_by_label('Observações de Hambúrguer teste').fill('Sem cebola')
         assert not p.locator('input[placeholder*="João"]').count()
         assert not p.get_by_text('Quero receber a via',exact=False).count()
         btn('Enviar Pedido').click()

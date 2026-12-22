@@ -148,7 +148,6 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
       drinkType: comboDrinkType,
       drinkName: comboSelectedDrink,
     };
-    const comboNotes = `🍟 Batata Frita Inclusa • ${comboDrinkType === 'suco' ? '🧃' : '🥤'} ${comboSelectedDrink}`;
 
     setItems((prev) => {
       const comboSignature = JSON.stringify(comboDetails);
@@ -169,7 +168,6 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
             price: comboModalProduct.price,
             quantity: comboQty,
             comboDetails,
-            notes: comboNotes,
           },
         ];
       }

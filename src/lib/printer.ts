@@ -1024,6 +1024,7 @@ export function generateOrderText(order: Order): string {
     const addonsTotal = (item.addons || []).reduce((sum, a) => sum + (a.price * a.quantity), 0) * item.quantity;
     
     lines.push(`*${item.quantity}x ${item.name}* - ${formatCurrency(itemTotal + addonsTotal)}`);
+    if (item.comboDetails?.drinkName) lines.push("  Bebida: "+item.comboDetails.drinkName)
     
     if (item.addons && item.addons.length > 0) {
       item.addons.forEach(a => {

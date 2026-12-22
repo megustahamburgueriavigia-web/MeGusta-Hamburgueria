@@ -1,3 +1,4 @@
+import {customerNote} from '../../lib/itemNotes'
 import {supabase} from '../../lib/supabase';
 import React, { useEffect, useState } from 'react';
 import { Order } from '../../types';
@@ -326,6 +327,7 @@ export const ClientOrders: React.FC<ClientOrdersProps> = ({
                         <span>{formatCurrency(item.quantity*(Number(item.price)+(item.addons||[]).reduce((v,a)=>v+a.quantity*a.price,0)))}</span>
                       </div>
                       {item.addons?.map((a,j)=><p key={j} className="text-xs text-neutral-400">+ {a.quantity}× {a.name}</p>)}
+                      {item.comboDetails?.drinkName && <p className="text-xs">Bebida: {item.comboDetails.drinkName}</p>}
                       {item.notes && <p className="text-xs">{item.notes}</p>}
                     </div>)}
                     {!!order.deliveryDetails?.deliveryFee && <p>Entrega {formatCurrency(order.deliveryDetails.deliveryFee)}</p>}
@@ -474,7 +476,7 @@ export const ClientOrders: React.FC<ClientOrdersProps> = ({
                                 )}
                               </div>
                             )}
-                            {item.notes && !item.comboDetails && (
+                            {customerNote(item) && (
                               <p className="text-[10px] text-amber-400 italic mt-0.5">
                                 Obs: {item.notes}
                               </p>

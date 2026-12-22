@@ -1,3 +1,4 @@
+import {customerNote} from '../../lib/itemNotes'
 import {useDeliveryQueue} from '../../lib/useDeliveryQueue'
 import React, { useState, useEffect, useMemo } from 'react';
 import { WifiOff } from 'lucide-react';
@@ -395,7 +396,7 @@ export const EntregadorDashboard: React.FC<EntregadorDashboardProps> = ({
                                   ))}
                                 </div>
                               )}
-                              {item.notes && !item.comboDetails && (
+                              {customerNote(item) && (
                                 <div className="ml-4 mt-1 text-xs text-amber-500/80 italic">
                                   Obs: {item.notes}
                                 </div>
@@ -663,7 +664,7 @@ export const EntregadorDashboard: React.FC<EntregadorDashboardProps> = ({
                                     ))}
                                   </div>
                                 )}
-                                {it.notes && !it.comboDetails && (
+                                {customerNote(it) && (
                                   <p className="text-[10px] text-amber-400 italic pl-2 mt-0.5">
                                     Obs: {it.notes}
                                   </p>

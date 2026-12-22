@@ -1,3 +1,4 @@
+import {customerNote} from '../../lib/itemNotes'
 import {publicOrigin} from '../../lib/publicOrigin'
 import {supabase} from '../../lib/supabase'
 import {tableBalance, tableLedger} from '../../lib/tableOrders'
@@ -816,7 +817,7 @@ export const BalcaoDashboard: React.FC<BalcaoDashboardProps> = ({
                                     ))}
                                   </div>
                                 )}
-                                {it.notes && !it.comboDetails && (
+                                {customerNote(it) && (
                                   <p className="text-[10px] text-amber-400 italic pl-2 mt-0.5">
                                     Obs: {it.notes}
                                   </p>
@@ -1045,7 +1046,7 @@ export const BalcaoDashboard: React.FC<BalcaoDashboardProps> = ({
                           <div className="space-y-1.5 text-[11px] text-neutral-300 bg-neutral-900/90 p-2.5 rounded-xl border border-neutral-800">
                             {order.items.map((it, idx) => (
                               <div key={idx} className="flex justify-between font-bold text-xs">
-                                <span>{it.quantity}x {it.name}</span>
+                                <span>{it.quantity}x {it.name}{customerNote(it) && <small className="block text-amber-300 break-words">Obs: {it.notes}</small>}</span>
                                 <span className="text-neutral-400 font-mono">{formatCurrency(it.price * it.quantity)}</span>
                               </div>
                             ))}
@@ -1242,7 +1243,7 @@ export const BalcaoDashboard: React.FC<BalcaoDashboardProps> = ({
                           <div className="space-y-1.5 text-[11px] text-neutral-300 bg-neutral-900/90 p-2.5 rounded-xl border border-neutral-800">
                             {order.items.map((it, idx) => (
                               <div key={idx} className="flex justify-between font-bold text-xs">
-                                <span>{it.quantity}x {it.name}</span>
+                                <span>{it.quantity}x {it.name}{customerNote(it) && <small className="block text-amber-300 break-words">Obs: {it.notes}</small>}</span>
                                 <span className="text-neutral-400 font-mono">{formatCurrency(it.price * it.quantity)}</span>
                               </div>
                             ))}
@@ -1437,7 +1438,7 @@ export const BalcaoDashboard: React.FC<BalcaoDashboardProps> = ({
                           <div className="space-y-1 pt-1">
                             {order.items.map((it, idx) => (
                               <div key={idx} className="flex justify-between text-[11px]">
-                                <span>{it.quantity}x {it.name}</span>
+                                <span>{it.quantity}x {it.name}{customerNote(it) && <small className="block text-amber-300 break-words">Obs: {it.notes}</small>}</span>
                                 <span className="font-mono text-neutral-400">{formatCurrency(it.price * it.quantity)}</span>
                               </div>
                             ))}
@@ -1632,6 +1633,7 @@ export const BalcaoDashboard: React.FC<BalcaoDashboardProps> = ({
                       <div className="flex justify-between">
                         <span>
                           {it.quantity}x {it.name}
+                          {customerNote(it) && <small className="block text-amber-300 break-words">Obs: {it.notes}</small>}
                         </span>
                         <span className="font-bold text-amber-400">
                           {formatCurrency((it.price + (it.addons || []).reduce((a, b) => a + (b.price * b.quantity), 0)) * it.quantity)}
