@@ -94,6 +94,17 @@ with sync_playwright() as w:
  p.evaluate("window.mgCheckOrders()")
  assert polls
  publish('orders',dict(id=20261219000125,date_time='13:10',client_name='Cliente de exemplo',delivery_details=dict(address='Rua Exemplo',number='10',neighborhood='Centro',phone=''),origin='Delivery',payment_method='PIX',paid=False,status='Pronto',delivery_token='4815',items=[dict(id=1,name='Hambúrguer',price=20,quantity=2)],total=40),'INSERT')
+ p.evaluate('''localStorage.setItem('mg:print-check:20261219000125','1')
+ window.dispatchEvent(new Event('storage'))
+ window.dispatchEvent(new Event('mg:printer-offline'))''')
+ p.get_by_text('Ciente',exact=True).click()
+ p.get_by_text('Segunda via',exact=True).click()
+ p.locator('pre').filter(has_text='SEGUNDA VIA').first.wait_for()
+ p.get_by_text('Fechar',exact=True).last.click()
+ p.get_by_text('Conferido',exact=True).click()
+ assert not p.evaluate("localStorage.getItem('mg:print-check:20261219000125')")
+ assert not calls
+ print('OK aviso de desconexão, segunda via e conferência sem modificar pedido')
  btn=p.get_by_text('Escolher entregador',exact=True).first
  btn.scroll_into_view_if_needed()
  btn.click()

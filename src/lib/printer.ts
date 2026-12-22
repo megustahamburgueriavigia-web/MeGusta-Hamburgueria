@@ -328,7 +328,7 @@ export async function executePrint(htmlContent: string): Promise<void> {
       }
       return;
     } catch (err) {
-      console.warn('Bluetooth print failed, falling back to system dialog:', err);
+      throw err;
     }
   }
 
@@ -337,11 +337,10 @@ export async function executePrint(htmlContent: string): Promise<void> {
     try {
       const writer = activeSerialPort.writable.getWriter();
       const bytes = htmlToEscPosBytes(htmlContent);
-      await writer.write(bytes);
-      writer.releaseLock();
+      try { await writer.write(bytes); } finally { writer.releaseLock(); }
       return;
     } catch (err) {
-      console.warn('Serial print failed, falling back to system dialog:', err);
+      throw err;
     }
   }
 
@@ -423,23 +422,14 @@ export async function executePrint(htmlContent: string): Promise<void> {
       doc.write(fullHtml);
       doc.close();
 
-      setTimeout(() => {
-        try {
-          if (iframe?.contentWindow) {
-            iframe.contentWindow.focus();
-            iframe.contentWindow.print();
-          } else {
-            fallbackWindowPrint(fullHtml, htmlContent);
-          }
-        } catch (e) {
-          console.warn('Iframe print failed, falling back to window print:', e);
-          fallbackWindowPrint(fullHtml, htmlContent);
-        }
-      }, 250);
+      await new Promise(resolve=>setTimeout(resolve,250))
+      if(!iframe.contentWindow)throw Error('Janela de impressão indisponível')
+      iframe.contentWindow.focus()
+      iframe.contentWindow.print()
       return;
     }
   } catch (err) {
-    console.warn('Iframe creation failed, using window fallback:', err);
+    throw err;
   }
 
   // Fallback
@@ -517,7 +507,7 @@ function escPosWrap(plainText: string): string {
   return `<pre style="font-family: 'Courier New', Courier, monospace; font-size: 11px; white-space: pre-wrap; word-wrap: break-word; line-height: 1.1; margin: 0; padding: 0; max-width: 280px;">${plainText.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')}</pre>`;
 }
 
-export function generateOrderReceiptHtml(order: Order): string {
+export function generateOrderReceiptHtml(order: Order, duplicate=false): string {
   const paper = typeof window !== 'undefined' ? localStorage.getItem('printer_paper_width') : '58mm';
   const WIDTH = paper === '80mm' ? 42 : 32;
 
@@ -525,7 +515,7 @@ export function generateOrderReceiptHtml(order: Order): string {
   const isDelivery = order.origin.toLowerCase().includes('delivery');
   const isBalcao = !isMesa && !isDelivery;
 
-  let lines: string[] = [];
+  let lines: string[] = duplicate ? [centerText('*** SEGUNDA VIA ***', WIDTH)] : [];
 
   if (isMesa) {
     // 1. PEDIDO DE MESA (identifica número da mesa, nome do cliente e itens)
@@ -689,37 +679,74 @@ export function generateOrderReceiptHtml(order: Order): string {
   return escPosWrap(lines.join('\n'));
 }
 
-export async function autoPrintOrderOnAccept(order: Order): Promise<{ success: boolean; method: string }> {
-  const html = generateOrderReceiptHtml(order);
-
-  try {
-    const { defaultPrinterService } = await import('./PrinterService');
-    const bleStatus = defaultPrinterService.checkStatus();
-    if (bleStatus.isConnected) {
-      const res = await defaultPrinterService.printOrder(order);
-      if (res.success) {
-        return { success: true, method: 'bluetooth' };
-      }
-    } else if (typeof window !== 'undefined' && localStorage.getItem('last_connected_printer_id')) {
-      // Se a impressora estava pareada e o app atualizou ou acordou, reconecta agora
-      const reconnected = await defaultPrinterService.autoReconnect();
-      if (reconnected) {
-        const res = await defaultPrinterService.printOrder(order);
-        if (res.success) {
-          return { success: true, method: 'bluetooth' };
-        }
-      }
+type PrintResult = {success:boolean, method:string}
+let tail=Promise.resolve()
+const activeJobs=new Set<number>()
+const prefix='mg:print-check:'
+const checks=new Set<number>()
+const sent=new Set<number>()
+export function paperChecks(){
+  const ids=new Set(checks)
+  try{
+    for(const key of Object.keys(localStorage)){
+      if(key.startsWith(prefix))ids.add(Number(key.slice(prefix.length)))
     }
-  } catch (e) {
-    console.warn('BLE direct print failed, fallback to executePrint:', e);
-  }
+  }catch{}
+  return ids
+}
 
+export function queuePrint<T>(job:()=>Promise<T>):Promise<T>{
+  const next=tail.then(job)
+  tail=next.then(()=>{},()=>{})
+  return next
+}
+
+function updateCheck(id:number,pending:boolean){
+  if(pending) checks.add(id)
+  else checks.delete(id)
   try {
-    await executePrint(html);
-    return { success: true, method: 'system' };
-  } catch (err) {
-    console.warn('executePrint failed:', err);
-    return { success: false, method: 'error' };
+    if(pending)localStorage.setItem(prefix+id,'1')
+    else localStorage.removeItem(prefix+id)
+    checks.delete(id)
+  }catch{ /* In-memory warning remains available. */ }
+  window.dispatchEvent?.(new Event('mg:print-check'))
+}
+export function confirmPaper(id:number){updateCheck(id,false)}
+export function needsPaperCheck(id:number){
+  try{return checks.has(id)||localStorage.getItem(prefix+id)==='1'}
+  catch{return checks.has(id)}
+}
+export function printing(id:number){return activeJobs.has(id)}
+
+async function sendTicket(order:Order):Promise<PrintResult>{
+  const {defaultPrinterService:service}=await import('./PrinterService')
+  if(service.checkStatus().isConnected || localStorage.getItem('last_connected_printer_id')){
+    const result=await service.printOrder(order)
+    return {success:result.success,method:'bluetooth'}
+  }
+  await executePrint(generateOrderReceiptHtml(order))
+  // The OS can acknowledge opening a dialog even if the operator cancels.
+  return {success:true,method:'system'}
+}
+
+export async function autoPrintOrderOnAccept(order:Order):Promise<PrintResult>{
+  if(sent.has(order.id))return {success:true,method:'already-sent'}
+  if(activeJobs.has(order.id)||needsPaperCheck(order.id))return {success:false,method:'pending'}
+  activeJobs.add(order.id)
+  updateCheck(order.id,true)
+  try {
+    const result=await queuePrint(()=>sendTicket(order))
+    if(result.success){
+      sent.add(order.id)
+      if(sent.size>500)sent.delete(sent.values().next().value!)
+    }
+    if(result.success && result.method==='bluetooth')confirmPaper(order.id)
+    return result
+  }catch{
+    return {success:false,method:'error'}
+  }finally{
+    activeJobs.delete(order.id)
+    window.dispatchEvent?.(new Event('mg:print-check'))
   }
 }
 
@@ -738,34 +765,17 @@ export async function autoPrintSubComanda(
 
   const html = generateTableSubComandaHtml(tableNumber, clientName, subComandaCode, items);
 
-  try {
-    const { defaultPrinterService } = await import('./PrinterService');
-    const bleStatus = defaultPrinterService.checkStatus();
-    if (bleStatus.isConnected) {
-      const res = await defaultPrinterService.printHtml(html);
-      if (res.success) {
-        return { success: true, method: 'bluetooth' };
+  return queuePrint(async ()=>{
+    try{
+      const {defaultPrinterService:service}=await import('./PrinterService')
+      if(service.checkStatus().isConnected || localStorage.getItem('last_connected_printer_id')){
+        const result=await service.printHtml(html)
+        return {success:result.success,method:'bluetooth'}
       }
-    } else if (typeof window !== 'undefined' && localStorage.getItem('last_connected_printer_id')) {
-      const reconnected = await defaultPrinterService.autoReconnect();
-      if (reconnected) {
-        const res = await defaultPrinterService.printHtml(html);
-        if (res.success) {
-          return { success: true, method: 'bluetooth' };
-        }
-      }
-    }
-  } catch (e) {
-    console.warn('BLE direct subcomanda print failed, fallback to executePrint:', e);
-  }
-
-  try {
-    await executePrint(html);
-    return { success: true, method: 'system' };
-  } catch (err) {
-    console.warn('executePrint subcomanda failed:', err);
-    return { success: false, method: 'error' };
-  }
+      await executePrint(html)
+      return {success:true,method:'system'}
+    }catch{return {success:false,method:'error'}}
+  })
 }
 
 export function generateTableSubComandaHtml(

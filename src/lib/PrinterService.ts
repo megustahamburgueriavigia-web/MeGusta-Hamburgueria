@@ -140,6 +140,7 @@ export class PrinterService {
       }
 
       this.characteristic = writeChar;
+      window.dispatchEvent(new Event('mg:printer-online'))
       const deviceName = device.name || 'Impressora Bluetooth';
       localStorage.setItem(PRINTER_DEVICE_ID_KEY, device.id);
       localStorage.setItem(PRINTER_DEVICE_NAME_KEY, deviceName);
@@ -152,6 +153,7 @@ export class PrinterService {
   }
 
   private handleDisconnect = async () => {
+    window.dispatchEvent(new Event('mg:printer-offline'))
     console.warn('[PrinterService] Impressora desconectou ou entrou em economia de energia. Agendando reconexão...');
     this.characteristic = null;
     
@@ -226,6 +228,7 @@ export class PrinterService {
     // SOMENTE AQUI o usuário solicitou explicitamente a desconexão manual
     if (this.device?.gatt?.connected) {
       try {
+        this.device.removeEventListener('gattserverdisconnected',this.handleDisconnect)
         this.device.gatt.disconnect();
       } catch (e) {
         // ignore
@@ -394,8 +397,8 @@ export class PrinterService {
     return new Uint8Array(bytes);
   }
 
-  // BLE Chunking - Envio Robusto com Auto-Reconexão e Retry de HTML
-  async printHtml(html: string, retryCount = 2): Promise<{ success: boolean; error?: string }> {
+  // BLE Chunking - Envio Robusto com reconexão antes do envio de HTML
+  async printHtml(html: string): Promise<{ success: boolean; error?: string }> {
     // 1. Se não houver característica ativa ou GATT caiu, tenta reconectar antes de falhar
     if (!this.characteristic || !this.device?.gatt?.connected) {
       for (let attempt = 0; attempt < 3; attempt++) {
@@ -426,22 +429,16 @@ export class PrinterService {
       return { success: true };
     } catch (e: any) {
       console.warn('[PrinterService] Erro ao enviar impressão via BLE:', e);
-      // Se ocorreu queda na transmissão, tenta reconectar silenciosamente e reenviar
-      if (retryCount > 0) {
-        this.characteristic = null;
-        await this.autoReconnect();
-        if (this.characteristic) {
-          return this.printHtml(html, retryCount - 1);
-        }
-      }
+      // The printer may have received part or all of this ticket.
+      this.characteristic = null;
       return { success: false, error: e.message || 'Falha no envio de dados para a impressora.' };
     }
   }
 
-  // BLE Chunking - Envio Robusto com Auto-Reconexão e Retry
-  async printOrder(orderData: Order, retryCount = 2): Promise<{ success: boolean; error?: string }> {
+  // BLE Chunking - Envio Robusto com reconexão antes do envio
+  async printOrder(orderData: Order): Promise<{ success: boolean; error?: string }> {
     const html = generateOrderReceiptHtml(orderData);
-    return this.printHtml(html, retryCount);
+    return this.printHtml(html);
   }
 }
 

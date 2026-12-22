@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Printer, X, Bluetooth, Usb, CheckCircle2, Loader2, AlertCircle, RefreshCw, FileText, MessageCircle } from 'lucide-react';
 import { defaultPrinterService } from '../lib/PrinterService';
 import { Order } from '../types';
-import { executePrint, generateOrderText } from '../lib/printer';
+import { queuePrint, executePrint, generateOrderText } from '../lib/printer';
 
 interface PrintReceiptModalProps {
   isOpen: boolean;
@@ -19,6 +19,7 @@ export const PrintReceiptModal: React.FC<PrintReceiptModalProps> = ({
   htmlContent,
   order
 }) => {
+  const [sending,setSending]=useState(false)
   const [connectedName, setConnectedName] = useState<string | null>(null);
   const [isConnecting, setIsConnecting] = useState(false);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error' | 'info' | 'warning'; text: string } | null>(null);
@@ -56,7 +57,7 @@ export const PrintReceiptModal: React.FC<PrintReceiptModalProps> = ({
     // Se a impressora Bluetooth ESC/POS estiver conectada e for um pedido válido
     if (connectedName && order) {
       setFeedback({ type: 'info', text: 'Enviando dados para a impressora térmica...' });
-      const res = await defaultPrinterService.printOrder(order);
+      const res = await defaultPrinterService.printHtml(htmlContent);
       if (!res.success) {
         setFeedback({ type: 'warning', text: `Falha BLE: ${res.error}` });
       } else {
@@ -74,6 +75,14 @@ export const PrintReceiptModal: React.FC<PrintReceiptModalProps> = ({
     }
   };
 
+
+  const send = async (task:()=>Promise<void>)=>{
+    if(sending)return
+    setSending(true)
+    try { await queuePrint(task) }
+    catch { setFeedback({type:'error',text:'Confira o papel antes de tentar novamente.'}) }
+    finally {setSending(false)}
+  }
 
   const handleWhatsAppShare = () => {
     if (!order) return;
@@ -160,7 +169,7 @@ export const PrintReceiptModal: React.FC<PrintReceiptModalProps> = ({
           {(feedback?.type === 'warning' || feedback?.type === 'error' || !connectedName) && order && (
              <div className="flex gap-2 mt-2">
                <button
-                 onClick={handlePdfFallback}
+                 disabled={sending} onClick={()=>void send(handlePdfFallback)}
                  className="flex-1 bg-amber-900/40 hover:bg-amber-800/60 border border-amber-700/50 text-amber-200 py-1.5 px-2 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1.5 transition"
                >
                  <FileText className="w-3.5 h-3.5" /> Salvar / PDF
@@ -189,7 +198,7 @@ export const PrintReceiptModal: React.FC<PrintReceiptModalProps> = ({
             Fechar
           </button>
           <button
-            onClick={handlePrint}
+            disabled={sending} onClick={()=>void send(handlePrint)}
             className="w-2/3 bg-red-600 hover:bg-red-700 text-white py-2.5 rounded-lg text-xs font-bold transition flex items-center justify-center gap-2 shadow-lg shadow-red-950/50"
           >
             <Printer className="w-4 h-4" /> {connectedName && order ? `Imprimir via BLE` : 'Sistema Padrão / OS'}

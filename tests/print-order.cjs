@@ -18,6 +18,40 @@ async function run(){
   assert.equal((await printer.autoPrintOrderOnAccept(order)).method,'bluetooth')
  }
  assert.deepEqual(jobs,[100,101,102])
+ const order={id:103,origin:'Mesa 1',items:[],clientName:'Teste',total:0}
+ assert.match(printer.generateOrderReceiptHtml(order,true),/SEGUNDA VIA/)
+ let running=0
+ service.printOrder=async o=>{
+   assert.equal(++running,1)
+   jobs.push(o.id)
+   await new Promise(resolve=>setTimeout(resolve,10))
+   running--
+   return {success:o.id!==103}
+ }
+ const submit=id=>printer.autoPrintOrderOnAccept({...order,id})
+ const result=await Promise.all([submit(103),submit(103),submit(104)])
+ assert.deepEqual(result.map(r=>r.method),['bluetooth','pending','bluetooth'])
+ assert.equal(printer.needsPaperCheck(103),true)
+ assert.equal((await submit(103)).method,'pending')
+ assert.equal((await submit(104)).method,'already-sent')
+ assert.deepEqual(jobs,[100,101,102,103,104])
+ printer.confirmPaper(103)
+ assert.equal(printer.needsPaperCheck(103),false)
+ const ble={}
+ const impl=ts.transpile(fs.readFileSync('src/lib/PrinterService.ts','utf8'),{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS})
+ new Function('exports','require','localStorage','console',impl)(ble,
+  ()=>({htmlToEscPosBytes:()=>new Uint8Array(120)}),{getItem:()=>null},{warn:()=>{}})
+ const real=ble.defaultPrinterService
+ let writes=0,reconnects=0
+ real.device={gatt:{connected:true}}
+ real.characteristic={properties:{},writeValue:async()=>{if(++writes===2)throw Error('disconnected')}}
+ real.autoReconnect=async()=>{reconnects++;return false}
+ assert.equal((await real.printHtml('ticket')).success,false)
+ assert.equal(writes,2)
+ assert.equal(reconnects,0)
+ assert.equal(real.characteristic,null)
+ console.log('OK: queda no segundo pacote sem repetição')
+ console.log('OK: fila, falha, envio duplicado, segunda via e conferência')
  console.log('OK: 3 comandas, impressora Bluetooth simulada')
 }
 run().catch(e=>{console.error(e);process.exitCode=1})

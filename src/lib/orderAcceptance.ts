@@ -10,7 +10,7 @@ export async function issueReceipt(order:Order) {
     .catch(()=> ({message:'Envio não confirmado. Confira a conexão.'}))
   const print = await autoPrintOrderOnAccept(order).catch(()=>({success:false}))
   const result=await copy
-  const notice = [print.success ? '' : 'Reimprima a comanda no balcão.', result?.message].filter(Boolean)
+  const notice = [print.success ? '' : 'Comanda #'+order.id+' sem confirmação. Confira o papel antes de reimprimir.', result?.message].filter(Boolean)
   if(result?.manual && /^55[1-9]\d{9,10}$/.test(result.manual.phone)) {
     if(confirm('Pedido aceito. '+notice.join(' ')+' Abrir a via no WhatsApp para enviar manualmente?')){
       const link='https://wa.me/'+result.manual.phone+'?text='+encodeURIComponent(result.manual.text)

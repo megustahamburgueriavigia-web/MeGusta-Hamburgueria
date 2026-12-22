@@ -1,3 +1,4 @@
+import {PrintChecks} from './PrintChecks'
 import {customerNote} from '../../lib/itemNotes'
 import {publicOrigin} from '../../lib/publicOrigin'
 import {supabase} from '../../lib/supabase'
@@ -253,7 +254,7 @@ export const BalcaoDashboard: React.FC<BalcaoDashboardProps> = ({
   };
 
   const handlePrintOrder = (order: Order) => {
-    const html = generateOrderReceiptHtml(order);
+    const html = generateOrderReceiptHtml(order,order.status!=='Novo');
     setPrintHtml(html);
     setPrintOrderObj(order);
     setPrintTitle(`Comanda Pedido #${padOrderId(order.id)}`);
@@ -446,6 +447,7 @@ export const BalcaoDashboard: React.FC<BalcaoDashboardProps> = ({
   };
   return (
     <div className="space-y-6">
+      <PrintChecks orders={orders} reprint={handlePrintOrder}/>
       <section className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-neutral-800 bg-neutral-900 p-4">
         <div aria-live="polite">
           <h2 className="font-black text-white">{!storeReady ? 'Consultando cardápio…' : storeOpen ? 'Recebendo pedidos online' : 'Pedidos online desligados'}</h2>
