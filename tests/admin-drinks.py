@@ -14,6 +14,9 @@ def route(r):
     data=[]
     if 'auth/v1/token' in u:
         data=dict(access_token='fake',refresh_token='fake',expires_in=3600,token_type='bearer',user=dict(id='abcd',app_metadata=dict(megusta_role='master')))
+    if '/functions/v1/order-copy' in u:
+        assert r.request.post_data_json=={'action':'check-whatsapp'}
+        data=dict(message='Verificação simulada sem envio')
     if '/categories?' in u:data=[dict(id=1,name='Combos'),dict(id=2,name='Bebidas')]
     if '/products' in u:
         if r.request.method=='POST':
@@ -38,6 +41,12 @@ with sync_playwright() as w:
         metrics.click()
         p.get_by_text('Comparar todos',exact=True).wait_for(state='attached')
         metrics.click()
+        p.get_by_role('button',name='Cozinha',exact=True).click()
+        p.get_by_label('Fila da cozinha').wait_for()
+        p.get_by_role('button',name='Voltar',exact=True).click()
+        p.get_by_text('Configuração',exact=True).first.click()
+        p.get_by_role('button',name='Verificar conexão',exact=True).click()
+        p.get_by_text('Verificação simulada sem envio').wait_for()
         p.get_by_text('Produtos',exact=True).first.click()
         edit=p.locator('tr').filter(has_text='Combo X').get_by_text('Editar',exact=True)
         edit.click()

@@ -49,6 +49,11 @@ export const Header: React.FC<HeaderProps> = ({
               )
             </span>
           </div>
+          {['master','balcao'].includes(currentUser.role) && <button
+            className="rounded-lg bg-amber-400 px-3 py-1.5 font-bold text-black"
+            onClick={()=>setCurrentView(currentView==='kitchen'?currentUser.role==='master'?'admin-dashboard':'balcao-dashboard':'kitchen')}>
+            {currentView==='kitchen'?'Voltar':'Cozinha'}
+          </button>}
           <Connection online={online} live={live} lastSync={lastSync}/>
           <button
             onClick={onLogout}

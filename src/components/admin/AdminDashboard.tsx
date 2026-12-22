@@ -1,3 +1,4 @@
+import {supabase} from '../../lib/supabase'
 import CashHandoffs from '../CashHandoffs'
 import {DrinkEditor} from '../ComboDrinks'
 import {uniqueDrinks,isComboProduct,drinksFor} from '../../lib/comboDrinks'
@@ -121,6 +122,19 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     setTimeout(() => setCopiedLinkType(null), 2500);
   };
 
+  const [checkingWhatsApp,checking]=useState(false)
+  const [whatsAppStatus,report]=useState('')
+  async function checkWhatsApp(){
+    if(checkingWhatsApp||!supabase)return
+    checking(true)
+    report('')
+    try{
+      const {data,error}=await supabase.functions.invoke('order-copy',{body:{action:'check-whatsapp'}})
+      if(error||!data?.message)throw Error()
+      report(data.message)
+    }catch{report('Verificação indisponível. Confira a conexão e o acesso do administrador.')}
+    finally{checking(false)}
+  }
   // Month selector for Acerto de Contas
   const [acertoMonth, setAcertoMonth] = useState(() => {
     const now = new Date();
@@ -1638,6 +1652,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           </h3>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <section className="space-y-3 bg-neutral-950 p-4 rounded-xl border border-neutral-800">
+              <h4 className="font-bold text-white">WhatsApp Business</h4>
+              <p className="text-sm text-neutral-300">Consulte o número na Meta sem enviar mensagens.</p>
+              <button disabled={checkingWhatsApp} onClick={checkWhatsApp} className="rounded-lg bg-emerald-400 px-4 py-2 font-bold text-black">{checkingWhatsApp?'Verificando…':'Verificar conexão'}</button>
+              <p role="status" className="text-sm text-amber-300">{whatsAppStatus}</p>
+            </section>
             {/* Store Status Control Box */}
             <div className="space-y-3 bg-neutral-950 p-4 rounded-xl border border-neutral-800">
               <h4 className="text-xs font-bold text-white uppercase flex items-center gap-2">

@@ -1,3 +1,4 @@
+import Kitchen from './components/Kitchen'
 import Operations from './components/Operations'
 import {counterAlertsEnabled,nextAlert,pendingChanged} from './lib/orderAlerts'
 import {labelOrders} from './lib/customerHistory'
@@ -715,7 +716,10 @@ export default function App() {
 
       {/* Main View Container */}
       <main className="flex-grow max-w-7xl w-full mx-auto px-3.5 py-4 sm:p-6 lg:p-8 overflow-x-hidden">
-        {isStaffView && currentUser && ["master","balcao"].includes(currentUser.role) && <Operations orders={orders} drivers={entregadores} sound={counterAlerts}/>}
+        {isStaffView && currentUser && ["master","balcao"].includes(currentUser.role) && <>
+          <div hidden={activeStaffView==='kitchen'}><Operations orders={orders} drivers={entregadores} sound={counterAlerts}/></div>
+          {activeStaffView==='kitchen' && <Kitchen orders={orders} online={online}/>}
+        </>}
         <React.Suspense fallback={<p role="status">Carregando painel…</p>}>
         {!isStaffView && (
           <ClientMenu

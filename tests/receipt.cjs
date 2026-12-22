@@ -4,14 +4,18 @@ let fn, captured, sent, payload, offline=false
 const o={origin:'Delivery',delivery_token:'4567',id:202612190001,items:[{quantity:2,name:'Produto',notes:'Sem cebola',price:32,comboDetails:{drinkName:'Suco de Manga'}}],total:67,delivery_details:{deliveryFee:3,whatsappConsent:true,phone:'91900000000'},payment_method:'PIX',paid:false}
 const db={auth:{getUser:async()=>({data:{user:{app_metadata:{megusta_role:'master'}}}})},from(t){this.t=t;return this},update(x){if(x.pix_payload)payload=x.pix_payload;return this},in(){return this},eq(){return this},is(){return this},select(){return this},async single(){return {data:this.t==='settings'?{value:{chave:'+5591993459654',nome:'ME GUSTA'}}:o}}}
 const fake=async(url,req)=>{
+ if(url.endsWith('/123?fields=id'))return Response.json({id:'123'})
  const body=JSON.parse(req.body)
  if(url.includes('mercadopago.com')){captured=body;assert.equal(req.headers['X-Idempotency-Key'],'megusta-'+o.id);return Response.json({status:'pending',transaction_amount:67,payment_method_id:'pix',currency_id:'BRL',external_reference:'megusta-'+o.id,point_of_interaction:{transaction_data:{qr_code:'000201010212MOCK6304ABCD'}}})}
  if(url.includes('facebook.com')){if(offline)throw Error();sent=body;return Response.json({messages:[{id:'mock'}]})}
  throw Error('unknown')
 }
 const code=fs.readFileSync('supabase/functions/_shared/pix.ts','utf8').replace('export ','')+'\n'+fs.readFileSync('supabase/functions/order-copy/index.ts','utf8').replace(/^import.*$/gm,'')
-new Function('Deno','fetch','createClient',ts.transpile(code,{target:ts.ScriptTarget.ES2022}))({serve:f=>fn=f,env:{get:()=> 'test'}},fake,()=>db)
+new Function('Deno','fetch','createClient',ts.transpile(code,{target:ts.ScriptTarget.ES2022}))({serve:f=>fn=f,env:{get:k=>k==='WHATSAPP_PHONE_NUMBER_ID'?'123':'test'}},fake,()=>db)
 ;(async()=>{
+const diagnostic=await fn(new Request('https://test.invalid',{method:'POST',headers:{Authorization:'Bearer test'},body:JSON.stringify({action:'check-whatsapp'})}))
+assert.match((await diagnostic.json()).message,/Número reconhecido/)
+assert.equal(sent,undefined)
 const r=await fn(new Request('https://test.invalid',{method:'POST',headers:{Authorization:'Bearer test'},body:JSON.stringify({id:o.id,total:0.01})}))
 assert.deepEqual(await r.json(),{message:'',copyStatus:'accepted'})
 assert.equal(captured,undefined)

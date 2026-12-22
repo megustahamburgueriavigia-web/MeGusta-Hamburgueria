@@ -17,7 +17,20 @@ Deno.serve(async req=>{
       const {data}=await db.from('app_users').select('role').eq('id',user.id).single()
       if(data?.role!=='balcao') return reply(403,'Acesso negado')
     }
-    const {id}=await req.json()
+    const {id,action}=await req.json()
+    if(action==='check-whatsapp'){
+      if(user.app_metadata.megusta_role!=='master')return reply(403,'Acesso negado')
+      const token=env('WHATSAPP_ACCESS_TOKEN'),sender=env('WHATSAPP_PHONE_NUMBER_ID')
+      if(!token || !sender)return reply(200,'Configuração incompleta. Confira o token e o ID do número no Supabase.')
+      if(!/^\d+$/.test(sender))return reply(200,'Confira o ID do número no Supabase.')
+      try{
+        const response=await fetch('https://graph.facebook.com/v24.0/'+sender+'?fields=id',{
+          headers:{Authorization:'Bearer '+token},signal:AbortSignal.timeout(8000)})
+        if(response.ok && (await response.json()).id===sender)
+          return reply(200,'Número reconhecido pela Meta. O modelo e a entrega de mensagens ainda precisam de validação.')
+        return reply(200,'Não foi possível consultar o número. Confira o ID, a validade do token e as permissões de leitura na Meta.')
+      }catch{return reply(200,'A Meta não respondeu. Tente novamente.')}
+    }
     if(!Number.isSafeInteger(id)) return reply(400,'Pedido inválido')
     const {data:o}=await db.from('orders').update({receipt_claimed_at:new Date().toISOString()})
       .eq('id',id).eq('status','Em Preparação').is('receipt_claimed_at',null).select().single()

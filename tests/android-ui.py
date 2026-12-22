@@ -47,7 +47,7 @@ def route(r):
   data=dict(id='abcd',role='balcao',username='caixa',name='Caixa') if 'username=eq' in u else [dict(id=i,name=i,role='entregador') for i in ['Ana','João']]
  if '/orders?' in u and r.request.method=='PATCH':
   calls.append((u,r.request.post_data_json))
-  data=[dict(id=20261219000125)]
+  data=[dict(id=132 if 'id=eq.132' in u else 20261219000125)]
  if 'menu_snapshot' in u:data=dict(open=opened,products=[],categories=[])
  if 'settings?' in u and 'caixa_status' in u:
   if r.request.method=='PATCH':
@@ -172,4 +172,22 @@ with sync_playwright() as w:
  p.get_by_text('Falta R$ 4,50',exact=True).wait_for()
  assert len(payments)==1 and shift['handoffs'][0]['amountCents']==1550
  print('OK Balcão: caixa em aberto, repasse parcial e saldo')
+ p.get_by_role('button',name='Cozinha',exact=True).click()
+ kitchen=p.get_by_label('Fila da cozinha')
+ kitchen.get_by_text('Nenhuma comanda em preparo neste filtro.').wait_for()
+ for number,origin,age in [(131,'Delivery',36),(132,'Mesa 01',65)]:
+  publish('orders',dict(id=number,origin=origin,accepted_at=ago(age),status='Em Preparação',date_time='13:00',client_name='Cliente privado',delivery_token='4822',items=[dict(id=1,name='Combo da casa',quantity=2,price=23,notes='Sem cebola',comboDetails=dict(fries=True,drinkName='Suco de manga'),addons=[dict(name='Bacon',quantity=1,price=3)])],total=52),'INSERT')
+ kitchen.get_by_text('Urgente',exact=True).wait_for()
+ assert 'Mesa 01' in kitchen.locator('article').first.inner_text()
+ assert '4822' not in kitchen.inner_text() and 'Cliente privado' not in kitchen.inner_text()
+ kitchen.get_by_role('button',name='Mesa · 1').click()
+ assert kitchen.locator('article').count()==1
+ for detail in ['Sem cebola','Suco de manga','Bacon']:assert detail in kitchen.inner_text()
+ with p.expect_response(lambda r:'/orders?' in r.url and r.request.method=='PATCH'):
+  kitchen.get_by_text('Marcar como pronto').click()
+ kitchen.get_by_text('Nenhuma comanda em preparo neste filtro.').wait_for()
+ url,change=calls[-1]
+ assert 'id=eq.132' in url and 'status=eq.Em' in url and 'is_refunded=eq.false' in url
+ assert change['status']=='Pronto' and set(change)=={'status','updated_at'}
+ print('OK cozinha, prioridades, privacidade, filtros, adicionais e conclusão')
  b.close()
