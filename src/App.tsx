@@ -512,9 +512,10 @@ export default function App() {
       savedProduct = { ...product, id: nextId };
       updatedProducts = [...products, savedProduct];
     }
-    setProducts(updatedProducts);
-    if (!supabase) saveProducts(updatedProducts);
     await saveProductToDb(savedProduct);
+    if (!supabase) saveProducts(updatedProducts);
+    setProducts(prev=>prev.some(p=>p.id===savedProduct.id)
+      ? prev.map(p=>p.id===savedProduct.id?savedProduct:p) : [...prev,savedProduct]);
   };
 
   const handleDeleteProduct = async (productId: number) => {

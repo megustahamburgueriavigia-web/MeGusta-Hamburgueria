@@ -596,7 +596,7 @@ export async function deleteTableFromSupabase(tableId: number) {
 export async function saveProductToSupabase(product: Product) {
   if (!supabase) return;
   const { error } = await supabase.from('products').upsert(toProductRow(product));
-  if (error) console.error('Failed to save product to Supabase:', error);
+  if (error) throw error;
 }
 
 export async function saveProductsToSupabase(products: Product[]) {

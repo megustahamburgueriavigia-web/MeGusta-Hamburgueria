@@ -1,3 +1,5 @@
+import {DrinkEditor} from '../ComboDrinks'
+import {uniqueDrinks,isComboProduct,drinksFor} from '../../lib/comboDrinks'
 import {publicOrigin} from '../../lib/publicOrigin'
 import { TableCodes } from './TableCodes';
 import React, { useState, useEffect, useMemo } from 'react';
@@ -380,10 +382,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   // Handle Product Save
   const handleOpenProductModal = (prod?: Product) => {
     if (prod) {
-      setEditingProduct(JSON.parse(JSON.stringify(prod)));
+      setEditingProduct({...JSON.parse(JSON.stringify(prod)),comboDrinkOptions:prod.comboDrinkOptions?.length ? prod.comboDrinkOptions : undefined});
     } else {
       setEditingProduct({
-        id: 0,
+        id: 0, comboDrinkOptions: [],
         name: '',
         category: categories[0]?.name || '🍔 Hambúrguer',
         description: '',
@@ -413,15 +415,29 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     }
   };
 
-  const handleSaveProductSubmit = (e: React.FormEvent) => {
+  const [savingProduct,setSavingProduct]=useState(false)
+  const handleSaveProductSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingProduct.name || !editingProduct.price) {
       alert('Preencha os campos obrigatórios de nome e preço.');
       return;
     }
 
-    onSaveProduct(editingProduct as Product);
-    setProductModalOpen(false);
+    const combo=isComboProduct(editingProduct)
+    const names=editingProduct.comboDrinkOptions ?? drinksFor(editingProduct,products)
+    const clean=uniqueDrinks(names)
+    if(combo && (!clean.length || clean.length!==names.length)) {
+      alert('Inclua pelo menos uma bebida e confira se há nomes repetidos ou em branco.')
+      return
+    }
+    if(savingProduct) return
+    setSavingProduct(true)
+    try {
+      await onSaveProduct({...editingProduct,comboDrinkOptions:combo ? clean : []} as Product)
+      setProductModalOpen(false)
+    } catch {
+      alert('Não foi possível salvar o produto. Confira a conexão e tente novamente.')
+    } finally {setSavingProduct(false)}
   };
 
   // Delete Product Modal
@@ -1962,7 +1978,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   </label>
                   <input
                     type="checkbox"
-                    checked={editingProduct.isCombo || editingProduct.category?.toLowerCase().includes('combo') || false}
+                    checked={isComboProduct(editingProduct)}
                     onChange={(e) =>
                       setEditingProduct((prev) => ({
                         ...prev,
@@ -1973,23 +1989,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   />
                 </div>
 
-                {(editingProduct.isCombo || editingProduct.category?.toLowerCase().includes('combo')) && (
+                {isComboProduct(editingProduct) && (
                   <div className="bg-amber-950/30 border border-amber-500/50 p-3.5 rounded-xl space-y-2.5 text-xs animate-in fade-in duration-200">
                     <div className="flex items-center gap-2 text-emerald-400 font-bold">
                       <span className="text-base shrink-0">✓</span>
                       <span>Item <strong>Batata Frita</strong>: Incluso automaticamente no pedido do combo</span>
                     </div>
 
-                    <div className="flex items-start gap-2 text-sky-400 font-bold">
-                      <span className="text-base shrink-0">🥤</span>
-                      <div>
-                        <span>Item <strong>Bebida Inclusa</strong>: O cliente poderá selecionar:</span>
-                        <p className="text-[11px] text-neutral-300 font-normal mt-0.5 leading-relaxed">
-                          • <strong>Refrigerante 100ml</strong> (incluso) ou
-                          <br />• <strong>Suco Natural</strong> (o cliente escolhe entre os sabores de suco disponíveis no cardápio)
-                        </p>
-                      </div>
-                    </div>
+                    <DrinkEditor product={editingProduct} products={products}
+                      onChange={comboDrinkOptions=>setEditingProduct(prev=>({...prev,comboDrinkOptions}))}/>
                   </div>
                 )}
               </div>
@@ -2071,10 +2079,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   Cancelar
                 </button>
                 <button
-                  type="submit"
+                  type="submit" disabled={savingProduct}
                   className="w-1/2 bg-red-600 hover:bg-red-700 text-white py-2.5 rounded-lg font-bold transition"
                 >
-                  Salvar
+                  {savingProduct?'Salvando…':'Salvar'}
                 </button>
               </div>
             </form>

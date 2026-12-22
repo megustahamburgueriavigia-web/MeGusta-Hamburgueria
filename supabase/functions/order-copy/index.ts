@@ -47,7 +47,8 @@ Deno.serve(async req=>{
       const summary=o.items.map((item:any)=>{
         const extra=(item.addons||[]).map((a:any)=>a.quantity+'x '+a.name).join(', ')
         const unit=Number(item.price)+(item.addons||[]).reduce((v:number,a:any)=>v+a.quantity*a.price,0)
-        return item.quantity+'x '+item.name+(extra?' + '+extra:'')+' '+reais(unit*item.quantity)
+        const drink=item.comboDetails?.drinkName
+        return item.quantity+'x '+item.name+(drink?' ('+drink+')':'')+(extra?' + '+extra:'')+' '+reais(unit*item.quantity)
       }).join(' • ')+(info.deliveryFee?' • Entrega '+reais(info.deliveryFee):'')
       if(o.origin==='Delivery' && !/^[0-9]{4}$/.test(o.delivery_token||'')) throw Error('Token ausente')
       const confirmation=o.origin==='Delivery'

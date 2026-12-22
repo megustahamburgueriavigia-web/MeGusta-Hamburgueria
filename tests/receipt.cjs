@@ -1,7 +1,7 @@
 const fs=require('node:fs'), assert=require('node:assert/strict')
 const ts=require(process.cwd()+'/node_modules/typescript')
 let fn, captured, sent, payload
-const o={origin:'Delivery',delivery_token:'4567',id:202612190001,items:[{quantity:2,name:'Produto',price:32}],total:67,delivery_details:{deliveryFee:3,whatsappConsent:true,phone:'91900000000'},payment_method:'PIX',paid:false}
+const o={origin:'Delivery',delivery_token:'4567',id:202612190001,items:[{quantity:2,name:'Produto',price:32,comboDetails:{drinkName:'Suco de Manga'}}],total:67,delivery_details:{deliveryFee:3,whatsappConsent:true,phone:'91900000000'},payment_method:'PIX',paid:false}
 const db={auth:{getUser:async()=>({data:{user:{app_metadata:{megusta_role:'master'}}}})},from(t){this.t=t;return this},update(x){if(x.pix_payload)payload=x.pix_payload;return this},in(){return this},eq(){return this},is(){return this},select(){return this},async single(){return {data:this.t==='settings'?{value:{chave:'+5591993459654',nome:'ME GUSTA'}}:o}}}
 const fake=async(url,req)=>{
  const body=JSON.parse(req.body)
@@ -15,6 +15,7 @@ new Function('Deno','fetch','createClient',ts.transpile(code,{target:ts.ScriptTa
 const r=await fn(new Request('https://test.invalid',{method:'POST',headers:{Authorization:'Bearer test'},body:JSON.stringify({id:o.id,total:0.01})}))
 assert.equal((await r.json()).message,'')
 assert.equal(captured,undefined)
+assert.match(sent.template.components[0].parameters[1].text,/Suco de Manga/)
 assert.match(sent.template.components[0].parameters[0].text,/4567/)
 assert.match(payload,/540567\.00/); assert.match(sent.template.components[0].parameters[3].text,/5591993459654/)
 assert.equal(sent.template.components[0].parameters[4].text,payload)

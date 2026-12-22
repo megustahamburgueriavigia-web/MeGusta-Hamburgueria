@@ -842,6 +842,7 @@ export function generateTableBillHtml(
     const itemTotal = item.price * item.quantity;
     const addonsTotal = (item.addons || []).reduce((sum, a) => sum + (a.price * a.quantity), 0) * item.quantity;
     lines.push(justifyLeftRightWrap(`${item.quantity}x ${item.name}`, formatCurrency(itemTotal + addonsTotal), WIDTH));
+    if (item.comboDetails?.drinkName) lines.push('   Bebida: '+item.comboDetails.drinkName)
     if (item.addons && item.addons.length > 0) {
       item.addons.forEach(a => {
         lines.push(justifyLeftRightWrap(`   + ${a.quantity}x ${a.name}`, formatCurrency(a.price * a.quantity), WIDTH));

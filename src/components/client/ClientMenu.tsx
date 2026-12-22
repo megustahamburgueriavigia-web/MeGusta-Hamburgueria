@@ -1,3 +1,5 @@
+import {DrinkPicker} from '../ComboDrinks'
+import {drinksFor,isComboProduct,outdatedCombo} from '../../lib/comboDrinks'
 import {useOrderSubmission} from '../../lib/useOrderSubmission';
 import { ClientOrders } from './ClientOrders';
 import React, { useState, useEffect } from 'react';
@@ -136,71 +138,12 @@ export const ClientMenu: React.FC<ClientMenuProps> = ({
   const [addonModalQty, setAddonModalQty] = useState(1);
 
   // Combo drink states
-  const [comboDrinkType, setComboDrinkType] = useState<'refrigerante' | 'suco'>('refrigerante');
-  const [comboSelectedDrink, setComboSelectedDrink] = useState<string>('Refrigerante Coca-Cola 100ml');
+  const [comboSelectedDrink, setComboSelectedDrink] = useState('');
 
-  // Helper para identificar se um produto é Combo
-  const isComboProduct = (p: Product | null | undefined): boolean => {
-    if (!p) return false;
-    const cat = p.category ? p.category.toLowerCase() : '';
-    const name = p.name ? p.name.toLowerCase() : '';
-    return p.isCombo === true || cat.includes('combo') || name.includes('combo');
-  };
 
-  // Sucos disponíveis dinamicamente no cardápio
-  const availableSucos = React.useMemo(() => {
-    const fromMenu = products
-      .filter((p) => {
-        const cat = p.category ? p.category.toLowerCase() : '';
-        const name = p.name ? p.name.toLowerCase() : '';
-        return (
-          (cat.includes('bebida') || cat.includes('suco') || name.includes('suco')) &&
-          name.includes('suco') &&
-          p.status !== 'Indisponível'
-        );
-      })
-      .map((p) => p.name);
-
-    if (fromMenu.length > 0) {
-      return Array.from(new Set(fromMenu));
-    }
-
-    return [
-      'Suco Natural de Laranja 500ml',
-      'Suco Natural de Acerola 500ml',
-      'Suco Natural de Maracujá 500ml',
-      'Suco Natural de Cupuaçu 500ml',
-      'Suco Natural de Goiaba 500ml',
-    ];
-  }, [products]);
-
-  // Refrigerantes inclusos (100ml / opções disponíveis)
-  const availableRefrigerantes = React.useMemo(() => {
-    const sodas = [
-      'Refrigerante Coca-Cola 100ml',
-      'Refrigerante Guaraná Antarctica 100ml',
-      'Refrigerante Fanta Laranja 100ml',
-      'Refrigerante Sprite 100ml',
-      'Refrigerante Kuat 100ml',
-    ];
-
-    const fromMenu = products
-      .filter((p) => {
-        const cat = p.category ? p.category.toLowerCase() : '';
-        const name = p.name ? p.name.toLowerCase() : '';
-        return (
-          (cat.includes('bebida') || cat.includes('refrigerante') || cat.includes('refrigerantes')) &&
-          !name.includes('suco') &&
-          p.status !== 'Indisponível'
-        );
-      })
-      .map((p) => (p.name.toLowerCase().includes('100ml') ? p.name : `${p.name} (100ml)`));
-
-    if (fromMenu.length > 0) {
-      return Array.from(new Set([...sodas, ...fromMenu]));
-    }
-    return sodas;
-  }, [products]);
+  const drinkOptions = drinksFor(products.find(p=>p.id===selectedProductForAddon?.id) ?? null, products)
+  const drinkValid = !isComboProduct(selectedProductForAddon) || drinkOptions.includes(comboSelectedDrink)
+  const comboDrinkType = /suco/i.test(comboSelectedDrink) ? 'suco' : 'refrigerante'
 
   // Filtered products list
   const filteredProducts = products.filter((p) => {
@@ -230,8 +173,8 @@ export const ClientMenu: React.FC<ClientMenuProps> = ({
       setSelectedAddons({});
       setAddonModalQty(1);
       if (isCombo) {
-        setComboDrinkType('refrigerante');
-        setComboSelectedDrink(availableRefrigerantes[0] || 'Refrigerante Coca-Cola 100ml');
+        const choices=drinksFor(product,products)
+      setComboSelectedDrink(choices.length===1 ? choices[0] : '')
       }
       return;
     }
@@ -260,6 +203,7 @@ export const ClientMenu: React.FC<ClientMenuProps> = ({
   };
 
   const handleConfirmAddonModal = () => {
+    if (!drinkValid) return
     if (!selectedProductForAddon) return;
 
     const isCombo = isComboProduct(selectedProductForAddon);
@@ -360,6 +304,11 @@ export const ClientMenu: React.FC<ClientMenuProps> = ({
       return;
     }
 
+    const stale=outdatedCombo(cart,products)
+    if(stale) {
+      alert('As opções de '+stale.name+' mudaram. Remova esse item e escolha a bebida novamente.')
+      return
+    }
     if (cart.length === 0) {
       setCheckoutError('Seu carrinho está vazio. Adicione produtos antes de finalizar.');
       return;
@@ -1269,129 +1218,7 @@ export const ClientMenu: React.FC<ClientMenuProps> = ({
                     </span>
                   </div>
 
-                  {/* 2. Escolha da Bebida Inclusa */}
-                  <div className="bg-neutral-900/80 border border-neutral-800 rounded-2xl p-3.5 space-y-3">
-                    <div className="flex justify-between items-center">
-                      <h4 className="text-xs font-black uppercase text-white tracking-wider flex items-center gap-1.5">
-                        <span>🥤</span> Bebida Inclusa no Combo
-                      </h4>
-                      <span className="text-[10px] font-bold text-neutral-400 uppercase">
-                        Escolha 1 opção
-                      </span>
-                    </div>
-
-                    {/* Switch: Refrigerante 100ml vs Suco do Cardápio */}
-                    <div className="grid grid-cols-2 gap-2">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setComboDrinkType('refrigerante');
-                          if (!comboSelectedDrink.toLowerCase().includes('refrigerante') && !comboSelectedDrink.toLowerCase().includes('coca') && !comboSelectedDrink.toLowerCase().includes('guaraná')) {
-                            setComboSelectedDrink(availableRefrigerantes[0] || 'Refrigerante Coca-Cola 100ml');
-                          }
-                        }}
-                        className={`p-2.5 rounded-xl border text-left transition flex items-center gap-2 cursor-pointer ${
-                          comboDrinkType === 'refrigerante'
-                            ? 'bg-red-950/60 border-red-500 text-white shadow-md'
-                            : 'bg-neutral-950 border-neutral-800 text-neutral-400 hover:text-white'
-                        }`}
-                      >
-                        <span className="text-lg">🥤</span>
-                        <div className="min-w-0">
-                          <p className="text-xs font-black uppercase leading-tight">Refrigerante</p>
-                          <p className="text-[10px] font-bold text-amber-400">100ml Incluso</p>
-                        </div>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setComboDrinkType('suco');
-                          if (!comboSelectedDrink.toLowerCase().includes('suco')) {
-                            setComboSelectedDrink(availableSucos[0] || 'Suco Natural de Laranja 500ml');
-                          }
-                        }}
-                        className={`p-2.5 rounded-xl border text-left transition flex items-center gap-2 cursor-pointer ${
-                          comboDrinkType === 'suco'
-                            ? 'bg-amber-950/60 border-amber-500 text-white shadow-md'
-                            : 'bg-neutral-950 border-neutral-800 text-neutral-400 hover:text-white'
-                        }`}
-                      >
-                        <span className="text-lg">🧃</span>
-                        <div className="min-w-0">
-                          <p className="text-xs font-black uppercase leading-tight">Suco Natural</p>
-                          <p className="text-[10px] font-bold text-emerald-400">Do Cardápio</p>
-                        </div>
-                      </button>
-                    </div>
-
-                    {/* Lista de Sabores conforme a escolha */}
-                    {comboDrinkType === 'refrigerante' ? (
-                      <div className="space-y-1.5 pt-1">
-                        <p className="text-[10px] font-bold uppercase tracking-wider text-neutral-400">
-                          Selecione o Refrigerante 100ml:
-                        </p>
-                        <div className="space-y-1 max-h-36 overflow-y-auto pr-1">
-                          {availableRefrigerantes.map((soda) => {
-                            const isSelected = comboSelectedDrink === soda;
-                            return (
-                              <button
-                                key={soda}
-                                type="button"
-                                onClick={() => setComboSelectedDrink(soda)}
-                                className={`w-full p-2 rounded-xl text-left text-xs font-bold transition flex items-center justify-between border cursor-pointer ${
-                                  isSelected
-                                    ? 'bg-red-600/20 border-red-500 text-white font-black'
-                                    : 'bg-neutral-950 border-neutral-800/80 text-neutral-300 hover:bg-neutral-800/60'
-                                }`}
-                              >
-                                <span className="flex items-center gap-2 truncate">
-                                  <span>🥤</span> {soda}
-                                </span>
-                                <span className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 ${
-                                  isSelected ? 'border-red-500 bg-red-600 text-white text-[9px]' : 'border-neutral-700'
-                                }`}>
-                                  {isSelected && '✓'}
-                                </span>
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="space-y-1.5 pt-1">
-                        <p className="text-[10px] font-bold uppercase tracking-wider text-neutral-400">
-                          Selecione o Suco disponível no cardápio:
-                        </p>
-                        <div className="space-y-1 max-h-36 overflow-y-auto pr-1">
-                          {availableSucos.map((suco) => {
-                            const isSelected = comboSelectedDrink === suco;
-                            return (
-                              <button
-                                key={suco}
-                                type="button"
-                                onClick={() => setComboSelectedDrink(suco)}
-                                className={`w-full p-2 rounded-xl text-left text-xs font-bold transition flex items-center justify-between border cursor-pointer ${
-                                  isSelected
-                                    ? 'bg-amber-600/20 border-amber-500 text-white font-black'
-                                    : 'bg-neutral-950 border-neutral-800/80 text-neutral-300 hover:bg-neutral-800/60'
-                                }`}
-                              >
-                                <span className="flex items-center gap-2 truncate">
-                                  <span>🧃</span> {suco}
-                                </span>
-                                <span className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 ${
-                                  isSelected ? 'border-amber-500 bg-amber-600 text-white text-[9px]' : 'border-neutral-700'
-                                }`}>
-                                  {isSelected && '✓'}
-                                </span>
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    )}
-                  </div>
+                  <DrinkPicker options={drinkOptions} value={comboSelectedDrink} select={setComboSelectedDrink} />
                 </div>
               )}
 
@@ -1466,8 +1293,9 @@ export const ClientMenu: React.FC<ClientMenuProps> = ({
 
               <button
                 type="button"
+                disabled={!drinkValid}
                 onClick={handleConfirmAddonModal}
-                className="w-full bg-[#dc2626] hover:bg-red-500 text-white py-3.5 rounded-xl text-xs sm:text-sm font-black uppercase tracking-widest transition-all shadow-lg shadow-red-900/20 active:scale-95 flex items-center justify-center gap-2 cursor-pointer"
+                className="disabled:opacity-50 disabled:cursor-not-allowed w-full bg-[#dc2626] hover:bg-red-500 text-white py-3.5 rounded-xl text-xs sm:text-sm font-black uppercase tracking-widest transition-all shadow-lg shadow-red-900/20 active:scale-95 flex items-center justify-center gap-2 cursor-pointer"
               >
                 {isComboProduct(selectedProductForAddon)
                   ? `Adicionar Combo ao Pedido • ${formatCurrency(

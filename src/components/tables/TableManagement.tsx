@@ -353,6 +353,7 @@ export const TableManagement: React.FC<TableManagementProps> = ({
                     <div className="flex flex-wrap justify-between font-bold"><span>Pedido #{order.id}</span><span>{formatCurrency(order.total)}</span></div>
                     <p className="text-xs text-neutral-400">{order.dateTime} · {order.clientName} · {order.status==='Pronto'?'Em mesa':order.status}</p>
                     {order.items.map((item,i)=><div key={i}>{item.quantity} × {item.name}
+                      {item.comboDetails?.drinkName && <small className="block text-amber-300">Bebida: {item.comboDetails.drinkName}</small>}
                       {item.addons?.map((a,j)=><small key={j} className="block text-neutral-300">+ {a.quantity} × {a.name}</small>)}
                     </div>)}
                     {order.obs && <p>{order.obs}</p>}

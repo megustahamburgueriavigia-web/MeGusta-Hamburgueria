@@ -1,3 +1,5 @@
+import {DrinkPicker} from '../ComboDrinks'
+import {changeLine,drinksFor,isComboProduct,outdatedCombo} from '../../lib/comboDrinks'
 import {useOrderSubmission} from '../../lib/useOrderSubmission';
 import React, { useState, useMemo } from 'react';
 import { Category, Order, OrderItem, PaymentMethod, Product, ComboItemChoice } from '../../types';
@@ -68,67 +70,13 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
 
   // Combo Modal State
   const [comboModalProduct, setComboModalProduct] = useState<Product | null>(null);
-  const [comboDrinkType, setComboDrinkType] = useState<'refrigerante' | 'suco'>('refrigerante');
-  const [comboSelectedDrink, setComboSelectedDrink] = useState<string>('Refrigerante Coca-Cola 100ml');
+  const [comboSelectedDrink, setComboSelectedDrink] = useState('');
   const [comboQty, setComboQty] = useState<number>(1);
 
-  // Helper para identificar se um produto é Combo
-  const isComboProduct = (p: Product | null | undefined): boolean => {
-    if (!p) return false;
-    const cat = p.category ? p.category.toLowerCase() : '';
-    const name = p.name ? p.name.toLowerCase() : '';
-    return p.isCombo === true || cat.includes('combo') || name.includes('combo');
-  };
 
-  // Sucos disponíveis no cardápio
-  const availableSucos = useMemo(() => {
-    const fromMenu = products
-      .filter((p) => {
-        const cat = p.category ? p.category.toLowerCase() : '';
-        const name = p.name ? p.name.toLowerCase() : '';
-        return (
-          (cat.includes('bebida') || cat.includes('suco') || name.includes('suco')) &&
-          name.includes('suco') &&
-          p.status !== 'Indisponível'
-        );
-      })
-      .map((p) => p.name);
-
-    if (fromMenu.length > 0) return Array.from(new Set(fromMenu));
-    return [
-      'Suco Natural de Laranja 500ml',
-      'Suco Natural de Acerola 500ml',
-      'Suco Natural de Maracujá 500ml',
-      'Suco Natural de Cupuaçu 500ml',
-      'Suco Natural de Goiaba 500ml',
-    ];
-  }, [products]);
-
-  // Refrigerantes inclusos (100ml)
-  const availableRefrigerantes = useMemo(() => {
-    const sodas = [
-      'Refrigerante Coca-Cola 100ml',
-      'Refrigerante Guaraná Antarctica 100ml',
-      'Refrigerante Fanta Laranja 100ml',
-      'Refrigerante Sprite 100ml',
-      'Refrigerante Kuat 100ml',
-    ];
-
-    const fromMenu = products
-      .filter((p) => {
-        const cat = p.category ? p.category.toLowerCase() : '';
-        const name = p.name ? p.name.toLowerCase() : '';
-        return (
-          (cat.includes('bebida') || cat.includes('refrigerante')) &&
-          !name.includes('suco') &&
-          p.status !== 'Indisponível'
-        );
-      })
-      .map((p) => (p.name.toLowerCase().includes('100ml') ? p.name : `${p.name} (100ml)`));
-
-    if (fromMenu.length > 0) return Array.from(new Set([...sodas, ...fromMenu]));
-    return sodas;
-  }, [products]);
+  const drinkOptions = drinksFor(products.find(p=>p.id===comboModalProduct?.id) ?? null, products)
+  const drinkValid = !isComboProduct(comboModalProduct) || drinkOptions.includes(comboSelectedDrink)
+  const comboDrinkType = /suco/i.test(comboSelectedDrink) ? 'suco' : 'refrigerante'
 
   // Categorias únicas disponíveis
   const availableCategories = useMemo(() => {
@@ -165,8 +113,8 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
 
     if (isComboProduct(prod)) {
       setComboModalProduct(prod);
-      setComboDrinkType('refrigerante');
-      setComboSelectedDrink(availableRefrigerantes[0] || 'Refrigerante Coca-Cola 100ml');
+      const choices=drinksFor(prod,products)
+      setComboSelectedDrink(choices.length===1 ? choices[0] : '')
       setComboQty(quantityToAdd);
       return;
     }
@@ -175,7 +123,7 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
       const idx = prev.findIndex((i) => i.id === prod.id && !i.comboDetails);
       if (idx > -1) {
         const updated = [...prev];
-        updated[idx].quantity += quantityToAdd;
+        updated[idx] = {...prev[idx],quantity:prev[idx].quantity+quantityToAdd};
         return updated;
       } else {
         return [
@@ -192,6 +140,7 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
   };
 
   const handleConfirmComboModal = () => {
+    if (!drinkValid) return
     if (!comboModalProduct) return;
 
     const comboDetails: ComboItemChoice = {
@@ -209,7 +158,7 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
 
       if (idx > -1) {
         const updated = [...prev];
-        updated[idx].quantity += comboQty;
+        updated[idx] = {...prev[idx],quantity:prev[idx].quantity+comboQty};
         return updated;
       } else {
         return [
@@ -229,23 +178,9 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
     setComboModalProduct(null);
   };
 
-  const handleUpdateItemQty = (prodId: number, delta: number) => {
-    setItems((prev) => {
-      return prev
-        .map((item) => {
-          if (item.id === prodId) {
-            const newQty = item.quantity + delta;
-            return newQty > 0 ? { ...item, quantity: newQty } : null;
-          }
-          return item;
-        })
-        .filter(Boolean) as OrderItem[];
-    });
-  };
+  const handleUpdateItemQty = (index:number,delta:number) =>
+    setItems(prev=>changeLine(prev,index,delta))
 
-  const handleRemoveItem = (prodId: number) => {
-    setItems((prev) => prev.filter((i) => i.id !== prodId));
-  };
 
   const deliveryFee =
     origin === 'Delivery' && neighborhood
@@ -263,6 +198,11 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
+    const stale=outdatedCombo(items,products)
+    if(stale) {
+      alert('As opções de '+stale.name+' mudaram. Remova esse item e escolha a bebida novamente.')
+      return
+    }
     if (items.length === 0) {
       alert('Selecione ao menos um produto do cardápio para o pedido.');
       setActiveTab('cardapio');
@@ -455,7 +395,8 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
                 </div>
               ) : (
                 filteredProducts.map((prod) => {
-                  const itemInCart = items.find((i) => i.id === prod.id);
+                  const line = items.findIndex(i=>i.id===prod.id && !i.comboDetails);
+                  const itemInCart = items[line];
                   const isAvailable = prod.status !== 'Indisponível';
 
                   return (
@@ -500,7 +441,7 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
                           <div className="flex items-center gap-1.5 bg-neutral-900 border border-neutral-800 p-1 rounded-xl">
                             <button
                               type="button"
-                              onClick={() => handleUpdateItemQty(prod.id, -1)}
+                              onClick={() => handleUpdateItemQty(line, -1)}
                               className="w-7 h-7 bg-neutral-800 hover:bg-neutral-700 text-white rounded-lg flex items-center justify-center cursor-pointer"
                             >
                               <Minus className="w-3.5 h-3.5" />
@@ -510,7 +451,7 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
                             </span>
                             <button
                               type="button"
-                              onClick={() => handleUpdateItemQty(prod.id, 1)}
+                              onClick={() => handleUpdateItemQty(line, 1)}
                               className="w-7 h-7 bg-red-600 hover:bg-red-500 text-white rounded-lg flex items-center justify-center cursor-pointer"
                             >
                               <Plus className="w-3.5 h-3.5" />
@@ -578,9 +519,9 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
                     </p>
                   ) : (
                     <div className="space-y-2 max-h-36 overflow-y-auto pr-1">
-                      {items.map((item) => (
+                      {items.map((item,index) => (
                         <div
-                          key={item.id}
+                          key={index}
                           className="flex justify-between items-center text-xs bg-neutral-950 p-2.5 rounded-xl border border-neutral-850"
                         >
                           <div className="min-w-0 pr-2">
@@ -603,6 +544,11 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
                             )}
                             <span className="text-[10px] text-neutral-500 font-mono mt-0.5 block">
                               {formatCurrency(item.price)} cada
+                              {item.comboDetails && <span className="flex gap-3 items-center mt-1 text-white text-sm">
+                                <button type="button" className="p-2 bg-neutral-800 rounded" aria-label="Diminuir combo" onClick={()=>handleUpdateItemQty(index,-1)}>−</button>
+                                {item.quantity}
+                                <button type="button" className="p-2 bg-neutral-800 rounded" aria-label="Aumentar combo" onClick={()=>handleUpdateItemQty(index,1)}>+</button>
+                              </span>}
                             </span>
                           </div>
                           <div className="flex items-center gap-2 flex-shrink-0">
@@ -611,7 +557,7 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
                             </span>
                             <button
                               type="button"
-                              onClick={() => handleRemoveItem(item.id)}
+                              onClick={() => handleUpdateItemQty(index,-item.quantity)}
                               className="text-red-400 hover:text-red-300 p-1 rounded-lg hover:bg-neutral-900 transition cursor-pointer"
                               title="Remover item"
                             >
@@ -907,117 +853,7 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
                 </span>
               </div>
 
-              {/* 2. Seleção de Bebida Inclusa */}
-              <div className="bg-neutral-900 border border-neutral-800 rounded-2xl p-3 space-y-2.5">
-                <div className="flex justify-between items-center">
-                  <h4 className="text-xs font-black uppercase text-white flex items-center gap-1.5">
-                    <span>🥤</span> Bebida Inclusa
-                  </h4>
-                  <span className="text-[10px] text-neutral-400 font-bold uppercase">1 opção inclusa</span>
-                </div>
-
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setComboDrinkType('refrigerante');
-                      if (!comboSelectedDrink.toLowerCase().includes('refrigerante') && !comboSelectedDrink.toLowerCase().includes('coca') && !comboSelectedDrink.toLowerCase().includes('guaraná')) {
-                        setComboSelectedDrink(availableRefrigerantes[0] || 'Refrigerante Coca-Cola 100ml');
-                      }
-                    }}
-                    className={`p-2 rounded-xl border text-left transition flex items-center gap-2 cursor-pointer ${
-                      comboDrinkType === 'refrigerante'
-                        ? 'bg-red-950/70 border-red-500 text-white shadow-md'
-                        : 'bg-neutral-950 border-neutral-800 text-neutral-400 hover:text-white'
-                    }`}
-                  >
-                    <span className="text-base">🥤</span>
-                    <div>
-                      <p className="text-xs font-black uppercase leading-tight">Refrigerante</p>
-                      <p className="text-[9px] font-bold text-amber-400">100ml Incluso</p>
-                    </div>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setComboDrinkType('suco');
-                      if (!comboSelectedDrink.toLowerCase().includes('suco')) {
-                        setComboSelectedDrink(availableSucos[0] || 'Suco Natural de Laranja 500ml');
-                      }
-                    }}
-                    className={`p-2 rounded-xl border text-left transition flex items-center gap-2 cursor-pointer ${
-                      comboDrinkType === 'suco'
-                        ? 'bg-amber-950/70 border-amber-500 text-white shadow-md'
-                        : 'bg-neutral-950 border-neutral-800 text-neutral-400 hover:text-white'
-                    }`}
-                  >
-                    <span className="text-base">🧃</span>
-                    <div>
-                      <p className="text-xs font-black uppercase leading-tight">Suco Natural</p>
-                      <p className="text-[9px] font-bold text-emerald-400">Do Cardápio</p>
-                    </div>
-                  </button>
-                </div>
-
-                {comboDrinkType === 'refrigerante' ? (
-                  <div className="space-y-1 pt-1">
-                    <p className="text-[10px] font-bold uppercase text-neutral-400">Sabores de Refrigerante 100ml:</p>
-                    <div className="space-y-1 max-h-32 overflow-y-auto pr-1">
-                      {availableRefrigerantes.map((soda) => {
-                        const isSelected = comboSelectedDrink === soda;
-                        return (
-                          <button
-                            key={soda}
-                            type="button"
-                            onClick={() => setComboSelectedDrink(soda)}
-                            className={`w-full p-2 rounded-xl text-left text-xs font-bold transition flex items-center justify-between border cursor-pointer ${
-                              isSelected
-                                ? 'bg-red-600/20 border-red-500 text-white font-black'
-                                : 'bg-neutral-950 border-neutral-800/80 text-neutral-300 hover:bg-neutral-800/60'
-                            }`}
-                          >
-                            <span className="truncate">🥤 {soda}</span>
-                            <span className={`w-3.5 h-3.5 rounded-full border flex items-center justify-center shrink-0 ${
-                              isSelected ? 'border-red-500 bg-red-600 text-white text-[8px]' : 'border-neutral-700'
-                            }`}>
-                              {isSelected && '✓'}
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                ) : (
-                  <div className="space-y-1 pt-1">
-                    <p className="text-[10px] font-bold uppercase text-neutral-400">Sucos do Cardápio:</p>
-                    <div className="space-y-1 max-h-32 overflow-y-auto pr-1">
-                      {availableSucos.map((suco) => {
-                        const isSelected = comboSelectedDrink === suco;
-                        return (
-                          <button
-                            key={suco}
-                            type="button"
-                            onClick={() => setComboSelectedDrink(suco)}
-                            className={`w-full p-2 rounded-xl text-left text-xs font-bold transition flex items-center justify-between border cursor-pointer ${
-                              isSelected
-                                ? 'bg-amber-600/20 border-amber-500 text-white font-black'
-                                : 'bg-neutral-950 border-neutral-800/80 text-neutral-300 hover:bg-neutral-800/60'
-                            }`}
-                          >
-                            <span className="truncate">🧃 {suco}</span>
-                            <span className={`w-3.5 h-3.5 rounded-full border flex items-center justify-center shrink-0 ${
-                              isSelected ? 'border-amber-500 bg-amber-600 text-white text-[8px]' : 'border-neutral-700'
-                            }`}>
-                              {isSelected && '✓'}
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
-              </div>
+                  <DrinkPicker options={drinkOptions} value={comboSelectedDrink} select={setComboSelectedDrink} />
             </div>
 
             <div className="border-t border-neutral-800 pt-3 flex items-center gap-2">
@@ -1030,8 +866,9 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
               </button>
               <button
                 type="button"
+                disabled={!drinkValid}
                 onClick={handleConfirmComboModal}
-                className="w-2/3 bg-red-600 hover:bg-red-500 text-white font-black py-2.5 rounded-xl uppercase text-xs shadow-lg shadow-red-950/50 transition cursor-pointer"
+                className="disabled:opacity-50 disabled:cursor-not-allowed w-2/3 bg-red-600 hover:bg-red-500 text-white font-black py-2.5 rounded-xl uppercase text-xs shadow-lg shadow-red-950/50 transition cursor-pointer"
               >
                 Adicionar Combo
               </button>
