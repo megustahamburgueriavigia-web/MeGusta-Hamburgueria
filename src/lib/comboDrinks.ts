@@ -16,10 +16,14 @@ export function uniqueDrinks(names:string[]) {
   })
 }
 
+export function isDrink(p:Product) {
+  return !isComboProduct(p) && /bebida|suco|refrigerante|refri|água|agua|cerveja|milk.?shake|energético|limonada/i.test(
+    [p.category,p.subcategory,p.name].join(' ')
+  )
+}
+
 export function menuDrinks(products:Product[]) {
-  return uniqueDrinks(products.filter(p=>!isComboProduct(p) && p.status==='Disponível' &&
-    /bebida|suco|refrigerante|refri|água|agua|cerveja|milk.?shake/i.test([p.category,p.subcategory,p.name].join(' '))
-  ).map(p=>p.name))
+  return uniqueDrinks(products.filter(p=>p.status==='Disponível' && isDrink(p)).map(p=>p.name))
 }
 
 // Older products have an empty array. Preserve their previous menu until customized.

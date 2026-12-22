@@ -1,6 +1,6 @@
 import {addCartItem,customerNote,noteLimit,cleanNote} from '../../lib/itemNotes'
 import {DrinkPicker} from '../ComboDrinks'
-import {drinksFor,isComboProduct,outdatedCombo} from '../../lib/comboDrinks'
+import {isDrink,drinksFor,isComboProduct,outdatedCombo} from '../../lib/comboDrinks'
 import {useOrderSubmission} from '../../lib/useOrderSubmission';
 import { ClientOrders } from './ClientOrders';
 import React, { useState, useEffect } from 'react';
@@ -159,6 +159,11 @@ export const ClientMenu: React.FC<ClientMenuProps> = ({
   // Store closure uses the global state that can be manually overridden or auto-toggled
   const isClosed = !isStoreOpen;
 
+  const acceptsNotes = (id:number) => {
+    const product=products.find(p=>p.id===id)
+    return product && !isDrink(product)
+  }
+
   const handleAddToCart = (product: Product) => {
     if (isClosed) {
       setIsClosedModalOpen(true);
@@ -166,6 +171,10 @@ export const ClientMenu: React.FC<ClientMenuProps> = ({
     }
     if (product.status === 'Indisponível') return;
 
+    if (isDrink(product) && !product.addons?.length) {
+      setCart(prev=>addCartItem(prev,{id:product.id,name:product.name,price:product.price,quantity:1}))
+      return
+    }
     setSelectedProductForAddon(product)
     setSelectedAddons({})
     setAddonModalQty(1)
@@ -209,7 +218,7 @@ export const ClientMenu: React.FC<ClientMenuProps> = ({
       quantity:addonModalQty,
       addons:addonsToAdd,
       comboDetails,
-      notes:itemNote
+      notes:acceptsNotes(selectedProductForAddon.id) ? itemNote : undefined
     }))
 
     setSelectedProductForAddon(null);
@@ -319,7 +328,7 @@ export const ClientMenu: React.FC<ClientMenuProps> = ({
       dateTime: dateTimeStr,
       origin: checkoutType === 'delivery' ? 'Delivery' : (tableOrigin || 'Retirada no Balcão'),
       clientName: tableOrigin || clientName.trim(),
-      items: cart.map(item=>({...item,notes:cleanNote(customerNote(item)) || undefined})),
+      items: cart.map(item=>({...item,notes:acceptsNotes(item.id) ? cleanNote(customerNote(item)) || undefined : undefined})),
       total: Number(cartTotal.toFixed(2)),
       status: 'Novo',
       paymentMethod,
@@ -541,9 +550,7 @@ export const ClientMenu: React.FC<ClientMenuProps> = ({
                   if (isClosed) {
                     setIsClosedModalOpen(true);
                   } else if (product.addons && product.addons.length > 0) {
-                    setSelectedProductForAddon(product);
-                    setSelectedAddons({});
-                    setAddonModalQty(1);
+                    handleAddToCart(product);
                   }
                 }}
                 className={`bg-[#121212] border border-[#222] rounded-3xl overflow-hidden flex flex-col justify-between hover:border-[#333] transition-all shadow-xl group cursor-pointer ${
@@ -668,7 +675,7 @@ export const ClientMenu: React.FC<ClientMenuProps> = ({
                         <h4 className="text-xs font-bold text-white truncate">
                           {item.name}
                         </h4>
-                        <details className="text-xs text-amber-300">
+                        {acceptsNotes(item.id) && <details className="text-xs text-amber-300">
                           <summary className="cursor-pointer py-1 break-words">{customerNote(item) ? 'Obs: '+customerNote(item) : 'Adicionar observação'}</summary>
                           <textarea aria-label={'Observações de '+item.name} rows={3} maxLength={noteLimit}
                             className="w-full rounded-lg bg-neutral-950 text-white p-2 text-base border border-neutral-700"
@@ -677,7 +684,7 @@ export const ClientMenu: React.FC<ClientMenuProps> = ({
                               setCart(prev=>prev.map((row,i)=>i===index?{...row,notes}:row))
                             }}
                             onBlur={()=>setCart(prev=>prev.map((row,i)=>i===index?{...row,notes:cleanNote(customerNote(row))}:row))}/>
-                        </details>
+                        </details>}
                         {item.comboDetails && (
                           <div className="flex flex-col gap-1 pt-0.5">
                             {item.comboDetails.fries && (
@@ -1222,7 +1229,7 @@ export const ClientMenu: React.FC<ClientMenuProps> = ({
                   </div>
                 </div>
               )}
-              <label className="block text-sm text-white font-semibold">
+              {acceptsNotes(selectedProductForAddon.id) && <label className="block text-sm text-white font-semibold">
                 Observações do produto <span className="text-neutral-400 font-normal">(opcional)</span>
                 <textarea rows={2} maxLength={noteLimit} value={itemNote}
                   onChange={e=>setItemNote(e.target.value)}
@@ -1232,7 +1239,7 @@ export const ClientMenu: React.FC<ClientMenuProps> = ({
                   <span>{addonModalQty>1?'Vale para todas as unidades deste item.':''}</span>
                   <span>{itemNote.length}/{noteLimit}</span>
                 </span>
-              </label>
+              </label>}
             </div>
 
             {/* Footer com Quantidade e Botão de Confirmação */}
