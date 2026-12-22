@@ -5,6 +5,7 @@ from pathlib import Path
 base='https://appassets.androidplatform.net/'
 dist=Path('dist').resolve()
 polls=[]
+updates={}
 opened=False
 channels={}
 calls=[]
@@ -34,7 +35,9 @@ def route(r):
   return r.fulfill(body=asset.read_bytes(),content_type=mimetypes.guess_type(path)[0] or 'application/octet-stream')
  if 'supabase.co/' not in u:return r.abort()
  data=[]
- if "/orders?select=id&" in u:polls.append(u)
+ if '/orders?' in u and 'id=in.' in u:
+  data=[v for k,v in updates.items() if str(k) in u]
+ if "/orders?select=id"  in u:polls.append(u)
  if 'auth/v1/token' in u:
   data=dict(access_token='fake',refresh_token='fake',expires_in=3600,token_type='bearer',user=dict(id='abcd',app_metadata=dict(megusta_staff=True)))
  if '/app_users?' in u:
@@ -97,4 +100,28 @@ with sync_playwright() as w:
  p.wait_for_function("bells.at(-1)===''")
  assert len(calls)==1
  print('OK: consulta sem AbortSignal.timeout, fila e volume sem alterar venda')
+ from datetime import datetime,timezone,timedelta
+ def ago(minutes):return (datetime.now(timezone.utc)-timedelta(minutes=minutes)).isoformat()
+ p.evaluate('''window.tones=[];
+ const start=OscillatorNode.prototype.start;
+ OscillatorNode.prototype.start=function(...args){tones.push(this.frequency.value);return start.apply(this,args)};void 0''')
+ ticket=dict(id=128,date_time='13:16',client_name='Teste atraso',origin='Delivery',payment_method='PIX',paid=False,status='Em Preparação',items=[],total=20,accepted_at=ago(61))
+ publish('orders',ticket,'INSERT')
+ p.get_by_text('URGENTE · 61 min',exact=False).first.wait_for()
+ p.wait_for_function('tones.includes(880)')
+ updates[128]=ticket
+ ticket.update(status='Saiu para Entrega',entregador_id='Ana',dispatched_at=ago(18))
+ publish('orders',ticket,'UPDATE')
+ p.get_by_text('URGENTE · 61 min',exact=False).first.wait_for(state='hidden')
+ ticket.update(status='Finalizado',completed_at=ago(0),paid=True)
+ publish('orders',ticket,'UPDATE')
+ p.get_by_text('Entregue #128 · Ana').wait_for()
+ p.wait_for_function('tones.includes(1047)')
+ p.get_by_text('Desempenho das entregas',exact=True).click()
+ p.get_by_text('Saída até entrega · 18 min').wait_for()
+ p.locator('details select').first.select_option('Ana')
+ p.get_by_text('Ana por dia',exact=False).wait_for()
+ p.get_by_text('Tempos por pedido',exact=True).click()
+ assert p.evaluate('document.documentElement.scrollWidth<=innerWidth')
+ print('OK atraso crítico, entrega, sons distintos, filtros e gráfico individual')
  b.close()

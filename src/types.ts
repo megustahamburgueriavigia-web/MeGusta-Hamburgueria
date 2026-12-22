@@ -97,6 +97,9 @@ export interface Order {
   deliveryToken?: string;
   paid?: boolean;
   protocol?: string;
+  acceptedAt?: string;
+  dispatchedAt?: string;
+  completedAt?: string;
   deliveredAt?: string;
   outForDeliveryAt?: string;
   pixPayload?: string;

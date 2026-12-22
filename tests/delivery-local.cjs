@@ -52,6 +52,7 @@ async function run(){
  assert.equal(await confirm(b,4,''),'conflict')
  assert.equal(await confirm(b,4,'0000'),'conflict')
  assert.equal(await confirm(b,4,code),'confirmed')
+ assert.equal((await query("select accepted_at <= dispatched_at and dispatched_at <= completed_at as valid from orders where id=4")).rows[0].valid,true)
  assert.equal((await query('select paid from orders where id=4')).rows[0].paid,true)
  await query("update app_users set role='entregador' where username='rota'")
  for(const c of [a,b]) await c.query('set role authenticated')

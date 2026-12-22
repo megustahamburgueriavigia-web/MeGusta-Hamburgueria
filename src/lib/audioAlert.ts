@@ -342,3 +342,22 @@ export function unlockAudioContext() {
   } catch {}
 }
 
+
+// Short distinct cues, independent from the looping new-order bell.
+export function playOperationsCue(kind:'late'|'urgent'|'delivery') {
+  try {
+    const ctx=getAudioContext()
+    const notes={late:[620,440],urgent:[880,440,880,440,880,440],delivery:[523,659,784,1047]}
+    notes[kind].forEach((frequency,i)=>{
+      const at=ctx.currentTime+i*0.19
+      const tone=ctx.createOscillator(), gain=ctx.createGain()
+      tone.frequency.value=frequency
+      gain.gain.setValueAtTime(0,at)
+      gain.gain.linearRampToValueAtTime(0.22,at+0.01)
+      gain.gain.exponentialRampToValueAtTime(0.001,at+0.18)
+      tone.connect(gain).connect(ctx.destination)
+      tone.start(at)
+      tone.stop(at+0.19)
+    })
+  } catch { /* visual alert remains available */ }
+}

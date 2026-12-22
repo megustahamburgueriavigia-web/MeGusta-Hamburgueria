@@ -1,3 +1,4 @@
+import Operations from './components/Operations'
 import {counterAlertsEnabled,nextAlert,pendingChanged} from './lib/orderAlerts'
 import {labelOrders} from './lib/customerHistory'
 import {randomDeliveryToken} from './lib/deliveryToken'
@@ -141,7 +142,7 @@ export default function App() {
   const [caixa, setCaixa] = useState<import('./types').CaixaRecord | null>(() => supabase ? null : loadCaixa());
 
   // Track previous order IDs to detect incoming new orders for chime audio alert
-  const pendingIds = useRef(new Set<number>())
+  const activeStatuses = useRef(new Map<number,string>())
   const prevOrderIdsRef = useRef<Set<number>>(new Set());
   const prevOrderStatusesRef = useRef<Record<number, string>>({});
   const prevTablesBillReqRef = useRef<Set<number>>(new Set());
@@ -185,8 +186,12 @@ export default function App() {
       polling=request
       const timeout=window.setTimeout(()=>request.abort(),10000)
       try {
-        const {data,count}=await db.from('orders').select('id',{count:'exact'}).eq('status','Novo').order('id',{ascending:true}).limit(Math.max(50,pendingIds.current.size+1)).abortSignal(request.signal)
-        if(active && data && pendingChanged(pendingIds.current,data,count))
+        const {data,count}=await db.from('orders').select('id,status',{count:'exact'})
+          .in('status',['Novo','Aceito','Em Preparação','Pronto','Saiu para Entrega'])
+          .order('id',{ascending:true}).limit(Math.max(50,activeStatuses.current.size+1)).abortSignal(request.signal)
+        const local=activeStatuses.current
+        if(active && data && (pendingChanged(new Set(local.keys()),data,count) ||
+            data.some(row=>local.get(Number(row.id))!==row.status)))
           window.dispatchEvent(new Event('mg:delivery-sync'))
       } catch { /* retry on the next native tick */ }
       finally {window.clearTimeout(timeout);polling=undefined}
@@ -262,7 +267,9 @@ export default function App() {
       }
 
       const pending = new Set(firebaseOrders.filter(o=>o.status==='Novo').map(o=>o.id))
-      pendingIds.current=pending
+      activeStatuses.current=new Map(firebaseOrders
+        .filter(o=>['Novo','Aceito','Em Preparação','Pronto','Saiu para Entrega'].includes(o.status))
+        .map(o=>[o.id,o.status]))
       setMuted(prev=>prev.size ? new Set([...prev].filter(id=>pending.has(id))) : prev)
       prevOrderIdsRef.current = currentIds;
       prevOrderStatusesRef.current = currentStatuses;
@@ -653,6 +660,7 @@ export default function App() {
 
       {/* Main View Container */}
       <main className="flex-grow max-w-7xl w-full mx-auto px-3.5 py-4 sm:p-6 lg:p-8 overflow-x-hidden">
+        {isStaffView && currentUser && ["master","balcao"].includes(currentUser.role) && <Operations orders={orders} drivers={entregadores} sound={counterAlerts}/>}
         <React.Suspense fallback={<p role="status">Carregando painel…</p>}>
         {!isStaffView && (
           <ClientMenu

@@ -44,7 +44,7 @@ Deno.serve(async req=>{
     if(!phone) return reply(200,notes.join(' '))
     if(!info.whatsappConsent || !/^(55)?[1-9]\d{9,10}$/.test(phone)) notes.push('Sem autorização ou número para WhatsApp.')
     else try {
-      const summary=o.items.map((item:any)=>{
+      const summary='Preparo médio de 30 a 40 minutos após o aceite. • '+o.items.map((item:any)=>{
         const extra=(item.addons||[]).map((a:any)=>a.quantity+'x '+a.name).join(', ')
         const unit=Number(item.price)+(item.addons||[]).reduce((v:number,a:any)=>v+a.quantity*a.price,0)
         const drink=item.comboDetails?.drinkName

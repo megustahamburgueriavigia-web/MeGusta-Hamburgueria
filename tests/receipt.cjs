@@ -1,12 +1,12 @@
 const fs=require('node:fs'), assert=require('node:assert/strict')
 const ts=require(process.cwd()+'/node_modules/typescript')
-let fn, captured, sent, payload
+let fn, captured, sent, payload, offline=false
 const o={origin:'Delivery',delivery_token:'4567',id:202612190001,items:[{quantity:2,name:'Produto',notes:'Sem cebola',price:32,comboDetails:{drinkName:'Suco de Manga'}}],total:67,delivery_details:{deliveryFee:3,whatsappConsent:true,phone:'91900000000'},payment_method:'PIX',paid:false}
 const db={auth:{getUser:async()=>({data:{user:{app_metadata:{megusta_role:'master'}}}})},from(t){this.t=t;return this},update(x){if(x.pix_payload)payload=x.pix_payload;return this},in(){return this},eq(){return this},is(){return this},select(){return this},async single(){return {data:this.t==='settings'?{value:{chave:'+5591993459654',nome:'ME GUSTA'}}:o}}}
 const fake=async(url,req)=>{
  const body=JSON.parse(req.body)
  if(url.includes('mercadopago.com')){captured=body;assert.equal(req.headers['X-Idempotency-Key'],'megusta-'+o.id);return Response.json({status:'pending',transaction_amount:67,payment_method_id:'pix',currency_id:'BRL',external_reference:'megusta-'+o.id,point_of_interaction:{transaction_data:{qr_code:'000201010212MOCK6304ABCD'}}})}
- if(url.includes('facebook.com')){sent=body;return Response.json({messages:[{id:'mock'}]})}
+ if(url.includes('facebook.com')){if(offline)throw Error();sent=body;return Response.json({messages:[{id:'mock'}]})}
  throw Error('unknown')
 }
 const code=fs.readFileSync('supabase/functions/_shared/pix.ts','utf8').replace('export ','')+'\n'+fs.readFileSync('supabase/functions/order-copy/index.ts','utf8').replace(/^import.*$/gm,'')
@@ -16,6 +16,7 @@ const r=await fn(new Request('https://test.invalid',{method:'POST',headers:{Auth
 assert.equal((await r.json()).message,'')
 assert.equal(captured,undefined)
 assert.match(sent.template.components[0].parameters[1].text,/Suco de Manga/)
+assert.match(sent.template.components[0].parameters[1].text,/30 a 40 minutos/)
 assert.match(sent.template.components[0].parameters[1].text,/Sem cebola/)
 assert.match(sent.template.components[0].parameters[0].text,/4567/)
 assert.match(payload,/540567\.00/); assert.match(sent.template.components[0].parameters[3].text,/5591993459654/)
@@ -29,5 +30,8 @@ for (const method of ['Dinheiro','Cartão']) {
  assert.equal(fields[3].text,method)
  assert.doesNotMatch(fields[4].text,/000201/)
 }
+offline=true
+const fallback=await fn(new Request('https://test.invalid',{method:'POST',headers:{Authorization:'Bearer test'},body:JSON.stringify({id:o.id})}))
+assert.match((await fallback.json()).manual.text,/30 a 40 minutos/)
 console.log('Simulação Pix e WhatsApp aprovada')
 })()
