@@ -47,3 +47,13 @@ const {startOrderBell,playNewOrderChime,stopOrderPreview}=load('audioAlert',{Aud
  assert.equal(calls.at(-1),'stop')
  console.log('OK fila, cancelamento, aceite, repetição e interrupção')
 })()
+
+const {pendingChanged}=load('orderAlerts')
+const backlog=new Set(Array.from({length:100},(_,i)=>i+1))
+const firstPage=[...backlog].slice(0,50).map(id=>({id:String(id)}))
+assert.equal(pendingChanged(backlog,firstPage,100),false)
+assert.equal(pendingChanged(backlog,firstPage,101),true)
+assert.equal(pendingChanged(new Set([1]),[],0),true)
+assert.equal(pendingChanged(new Set([1]),[{id:2}],1),true)
+assert.equal(pendingChanged(new Set([1]),[{id:'1'}],1),false)
+assert.equal(pendingChanged(backlog,[...firstPage.slice(1),{id:'51'}],100),true)

@@ -1,4 +1,4 @@
-import {counterAlertsEnabled,nextAlert} from './lib/orderAlerts'
+import {counterAlertsEnabled,nextAlert,pendingChanged} from './lib/orderAlerts'
 import {labelOrders} from './lib/customerHistory'
 import {randomDeliveryToken} from './lib/deliveryToken'
 import {orderPix} from './lib/orderPix'
@@ -123,7 +123,11 @@ export default function App() {
   const counterAlerts=counterAlertsEnabled(isStaffRoute,currentUser)
   const latestOrderId=counterAlerts
     ? nextAlert(orders,muted) : undefined
-  const hasPendingAlert=latestOrderId!==undefined || billAlert
+  useEffect(()=>{
+    setMuted(new Set())
+    setBillAlert(false)
+  },[counterAlerts,currentUser?.username])
+  const hasPendingAlert=counterAlerts && (latestOrderId!==undefined || billAlert)
   function silence(id:number) {setMuted(prev=>prev.has(id)?prev:new Set(prev).add(id))}
   function acknowledge(){if(latestOrderId!==undefined) silence(latestOrderId); else setBillAlert(false)}
   useEffect(()=>{if(!currentUser){setMuted(new Set());setBillAlert(false)}},[currentUser])
@@ -137,6 +141,7 @@ export default function App() {
   const [caixa, setCaixa] = useState<import('./types').CaixaRecord | null>(() => supabase ? null : loadCaixa());
 
   // Track previous order IDs to detect incoming new orders for chime audio alert
+  const pendingIds = useRef(new Set<number>())
   const prevOrderIdsRef = useRef<Set<number>>(new Set());
   const prevOrderStatusesRef = useRef<Record<number, string>>({});
   const prevTablesBillReqRef = useRef<Set<number>>(new Set());
@@ -177,8 +182,8 @@ export default function App() {
       if(busy || initialLoadRef.current) return
       busy=true
       try {
-        const {data}=await db.from('orders').select('id').eq('status','Novo').order('id',{ascending:false}).limit(50).abortSignal(AbortSignal.timeout(10000))
-        if(active && data?.some(row=>!prevOrderIdsRef.current.has(Number(row.id))))
+        const {data,count}=await db.from('orders').select('id',{count:'exact'}).eq('status','Novo').order('id',{ascending:true}).limit(50).abortSignal(AbortSignal.timeout(10000))
+        if(active && data && pendingChanged(pendingIds.current,data,count))
           window.dispatchEvent(new Event('mg:delivery-sync'))
       } catch { /* retry on the next native tick */ }
       finally {busy=false}
@@ -242,18 +247,9 @@ export default function App() {
           }
         }
 
-        // Only play audio alerts for specific roles
-        const role = currentUserRef.current?.role;
-        if (role) {
-          if (becameCanceled) {
-            if (role === 'balcao' || role === 'master') {
-              playCancelOrderChime();
-            }
-          } else if (becamePronto) {
-            if (role === 'balcao' || role === 'master') {
-              playOrderReadyChime();
-            }
-          }
+        if (counterAlertsEnabled(isStaffRoute,currentUserRef.current)) {
+          if (becameCanceled) playCancelOrderChime()
+          else if (becamePronto) playOrderReadyChime()
         }
       } else {
         initialLoadRef.current = false;
@@ -262,6 +258,9 @@ export default function App() {
         }
       }
 
+      const pending = new Set(firebaseOrders.filter(o=>o.status==='Novo').map(o=>o.id))
+      pendingIds.current=pending
+      setMuted(prev=>prev.size ? new Set([...prev].filter(id=>pending.has(id))) : prev)
       prevOrderIdsRef.current = currentIds;
       prevOrderStatusesRef.current = currentStatuses;
     }, setOrdersLive);
@@ -280,8 +279,7 @@ export default function App() {
         firebaseTables.filter((t) => t.billRequested).map((t) => t.number)
       );
 
-      const role = currentUserRef.current?.role;
-      if (role === 'balcao' || role === 'master') {
+      if (counterAlertsEnabled(isStaffRoute,currentUserRef.current)) {
         for (const t of firebaseTables) {
           if (t.billRequested && !prevTablesBillReqRef.current.has(t.number)) {
             playBillRequestedChime(t.number);

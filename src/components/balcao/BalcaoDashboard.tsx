@@ -680,7 +680,7 @@ export const BalcaoDashboard: React.FC<BalcaoDashboardProps> = ({
                   return (
                     <div
                       key={order.id}
-                      onClickCapture={() => onSilence(order.id)}
+                      onClickCapture={() => { if (currentUser?.role==='balcao' && order.status==='Novo') onSilence(order.id) }}
                       onClick={() => toggleExpandOrder(order.id)}
                       className="bg-[#151515] border-2 border-amber-400/90 hover:border-amber-300 p-3.5 sm:p-4 rounded-2xl space-y-3 transition-all duration-200 shadow-xl shadow-amber-950/40 ring-1 ring-amber-400/30 cursor-pointer relative group"
                     >

@@ -12,3 +12,10 @@ export function nextAlert(orders:Order[], muted:ReadonlySet<number>) {
   }
   return next
 }
+
+// Compare the oldest pending orders first, in the same order as the bell.
+export function pendingChanged(local:ReadonlySet<number>, rows:{id:number|string}[], count:number|null) {
+  if(count!==null && local.size!==count) return true
+  const oldest=[...local].sort((a,b)=>a-b)
+  return rows.some((row,index)=>oldest[index]!==Number(row.id))
+}
