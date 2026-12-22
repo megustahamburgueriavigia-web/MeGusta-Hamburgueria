@@ -408,6 +408,7 @@ export default function App() {
         if (data && ['balcao','entregador'].includes(data.role)) profile=data
       }
       if(active && profile){
+        startRoute(profile)
         setCurrentUser(profile)
         setCurrentView(getDefaultViewForUser(profile))
       }
@@ -422,6 +423,46 @@ export default function App() {
     }
   },[currentUser,orders,pixConfig])
 
+  // Resume the courier without remounting the route or losing pending deliveries.
+  useEffect(()=>{
+    const db=supabase
+    if(!db || !isStaffRoute || currentUser?.role!=='entregador')return
+    let active=true, busy=false
+    const resume=async()=>{
+      if(!active || busy || document.hidden || !navigator.onLine)return
+      busy=true
+      try {
+        const {data:{session},error}=await db.auth.getSession()
+        if(!active || error)return
+        if(!session || session.user.id!==currentUser.id){
+          clearRoute()
+          setCurrentUser(null)
+          setOrders([])
+          return
+        }
+        const result=await db.from('app_users').select('id,name,username,phone,role')
+          .eq('id',currentUser.id).maybeSingle()
+        if(!active || result.error)return
+        if(result.data?.role!=='entregador' || result.data.id!==currentUser.id){
+          handleLogout()
+          return
+        }
+        startRoute(result.data)
+        window.dispatchEvent(new Event('mg:delivery-sync'))
+      } catch { /* Temporary loss of coverage must not log out the courier. */ }
+      finally {busy=false}
+    }
+    const events=['online','pageshow','mg:resume']
+    events.forEach(event=>window.addEventListener(event,resume))
+    document.addEventListener('visibilitychange',resume)
+    void resume()
+    return ()=>{
+      active=false
+      events.forEach(event=>window.removeEventListener(event,resume))
+      document.removeEventListener('visibilitychange',resume)
+    }
+  },[isStaffRoute,currentUser])
+
   const handleLoginSuccess = (user: User) => {
     startRoute(user);
     setCurrentUser(user);
@@ -429,10 +470,10 @@ export default function App() {
   };
 
   const handleLogout = () => {
-    clearRoute()
+    clearRoute(true)
     setOrders([])
     if (supabase) {
-      void supabase.auth.signOut({scope:'local'}).finally(() => location.reload());
+      void supabase.auth.signOut({scope:'local'}).finally(() => {clearRoute();location.reload()});
     }
     setCurrentUser(null);
     setCurrentView('balcao-dashboard');

@@ -253,6 +253,8 @@ public final class Painel extends Activity {
     private boolean printing;
     @Override protected void onResume() {
         super.onResume();
+        if(panel!=null && PANEL.equals(panel.getUrl()))
+            panel.evaluateJavascript("window.dispatchEvent(new Event('mg:resume'));void 0",null);
         if (printing && receipt != null) {
             receipt.destroy();
             receipt = null;
