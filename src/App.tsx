@@ -175,21 +175,24 @@ export default function App() {
     }
     if(!alerts || !supabase) return
     const db=supabase
-    let busy=false, active=true
+    let polling:AbortController|undefined, active=true
     const bridge=window as Window & {mgCheckOrders?:()=>void}
     // Android wakes this fallback when WebView timers or Realtime are suspended.
     bridge.mgCheckOrders=async()=>{
-      if(busy || initialLoadRef.current) return
-      busy=true
+      if(polling || initialLoadRef.current) return
+      // Older Android WebViews support AbortController but lack AbortSignal.timeout.
+      const request=new AbortController()
+      polling=request
+      const timeout=window.setTimeout(()=>request.abort(),10000)
       try {
-        const {data,count}=await db.from('orders').select('id',{count:'exact'}).eq('status','Novo').order('id',{ascending:true}).limit(50).abortSignal(AbortSignal.timeout(10000))
+        const {data,count}=await db.from('orders').select('id',{count:'exact'}).eq('status','Novo').order('id',{ascending:true}).limit(Math.max(50,pendingIds.current.size+1)).abortSignal(request.signal)
         if(active && data && pendingChanged(pendingIds.current,data,count))
           window.dispatchEvent(new Event('mg:delivery-sync'))
       } catch { /* retry on the next native tick */ }
-      finally {busy=false}
+      finally {window.clearTimeout(timeout);polling=undefined}
     }
     alerts.watch(true)
-    return ()=>{active=false;delete bridge.mgCheckOrders;alerts.watch(false)}
+    return ()=>{active=false;polling?.abort();delete bridge.mgCheckOrders;alerts.watch(false)}
   },[counterAlerts,currentUser,alerts])
 
   useEffect(()=>{
