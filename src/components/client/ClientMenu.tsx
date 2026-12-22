@@ -417,7 +417,7 @@ export const ClientMenu: React.FC<ClientMenuProps> = ({
             )}
           </div>
           <h2 className="text-3xl sm:text-5xl font-black text-white tracking-tight uppercase italic leading-none">
-            SABOR ARTESANAL & <span className="text-[#fbbf24]">AGILIDADE</span>
+            SABOR ARTESANAL & <span className="text-[#fbbf24]">SUCULÊNCIA</span>
           </h2>
           <p className="text-xs sm:text-sm text-neutral-400 font-medium">
             Escolha seus hambúrgueres e acompanhamentos artesanais. Entregamos direto na sua casa ou preparamos para rápida retirada no balcão!
