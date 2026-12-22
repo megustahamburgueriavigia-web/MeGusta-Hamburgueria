@@ -100,6 +100,9 @@ export interface Order {
   acceptedAt?: string;
   dispatchedAt?: string;
   completedAt?: string;
+  finalizedAt?: string;
+  createdAt?: string;
+  paidAtDispatch?: boolean;
   deliveredAt?: string;
   outForDeliveryAt?: string;
   pixPayload?: string;
@@ -176,6 +179,11 @@ export interface SystemUser {
 }
 
 export interface CaixaRecord {
+  revision?:string;
+  expectedCash?:number;
+  totals?:{totalDinheiro:number,totalPix:number,totalCartao:number,totalGeral:number,orderCount:number};
+  difference?:number;
+  handoffs?:{driver:string,amountCents:number,operator:string,time:string}[];
   id: string;
   openedAt: string;
   closedAt?: string;

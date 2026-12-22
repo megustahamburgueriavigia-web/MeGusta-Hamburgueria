@@ -1,3 +1,4 @@
+import CashHandoffs from '../CashHandoffs'
 import {DrinkEditor} from '../ComboDrinks'
 import {uniqueDrinks,isComboProduct,drinksFor} from '../../lib/comboDrinks'
 import {publicOrigin} from '../../lib/publicOrigin'
@@ -71,7 +72,7 @@ interface AdminDashboardProps {
   onDeleteUser?: (id: string) => void;
   caixa?: import("../../types").CaixaRecord | null;
   currentUser?: import("../../types").User | null;
-  onUpdateCaixa?: (caixa: import("../../types").CaixaRecord) => void;
+  onUpdateCaixa?: (caixa: import("../../types").CaixaRecord) => Promise<boolean>;
 }
 
 export const AdminDashboard: React.FC<AdminDashboardProps> = ({
@@ -744,12 +745,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       {activeTab === 'qr' && currentUser?.role === 'master' && <TableCodes tables={tables} />}
             {/* TAB: USERS */}
       {activeTab === 'caixa' && (
+        <>
+        {caixa?.isOpen && currentUser && onUpdateCaixa && <CashHandoffs shift={caixa} orders={orders} drivers={entregadores} operator={currentUser} save={onUpdateCaixa}/>}
         <CaixaAdminPanel 
           caixa={caixa || null} 
           orders={orders} 
           currentUser={currentUser || null} 
           onUpdateCaixa={onUpdateCaixa} 
-        />
+        /></>
       )}
 
       {activeTab === 'users' && (

@@ -182,8 +182,8 @@ export async function deleteSystemUserFromDb(userId: string) {
   return deleteSystemUserFromSupabase(userId);
 }
 
-export async function saveCaixaToDb(caixa: CaixaRecord) {
-  return saveCaixaToSupabase(caixa);
+export async function saveCaixaToDb(caixa: CaixaRecord, prior:CaixaRecord|null) {
+  return saveCaixaToSupabase(caixa,prior);
 }
 
 export async function addOrderSecurely(

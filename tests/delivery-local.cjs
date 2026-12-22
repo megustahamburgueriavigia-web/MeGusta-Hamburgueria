@@ -71,6 +71,15 @@ async function run(){
    assert.equal(await cancel(id,randomUUID()),false)
    assert.equal(await cancel(id),id!==7)
  }
+ assert.equal((await query('select paid_at_dispatch and finalized_at is not null as ok from orders where id=4')).rows[0].ok,true)
+ await query(`insert into settings(key,value) values('caixa_status','{"isOpen":true,"revision":"old","id":"test"}')`)
+ const pay=()=>query(`update settings set value=value||'{"revision":"new","handoffs":[{"amountCents":4500}]}'::jsonb
+  where key='caixa_status' and value->>'revision'='old'`)
+ const results=await Promise.all([pay(),pay()])
+ assert.equal(results[0].rowCount+results[1].rowCount,1)
+ await query(`update settings set value=value||'{"isOpen":false}'::jsonb where key='caixa_status'`)
+ assert.equal((await query("select snapshot->'handoffs'->0->>'amountCents' as amount from cash_closings where shift_id='test'")).rows[0].amount,'4500')
+ console.log('OK repasse concorrente, pagamento anterior e fechamento arquivado')
  a.release();b.release();await pool.end()
  console.log('OK: owner device, role, wrong token, reassignment, cancellation, concurrent retry')
 }

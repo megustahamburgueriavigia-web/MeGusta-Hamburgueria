@@ -643,7 +643,15 @@ export default function App() {
   };
 
   const handleUpdateCaixa = async (updatedCaixa: import('./types').CaixaRecord) => {
-    await saveCaixaToDb(updatedCaixa);
+    try {
+      const saved=await saveCaixaToDb(updatedCaixa,caixa)
+      setCaixa(saved)
+      return true
+    } catch {
+      window.dispatchEvent(new Event('mg:cash-sync'))
+      alert('Alteração não confirmada. Confira a conexão e os repasses atualizados antes de tentar novamente.')
+      return false
+    }
   };
 
   const canToggle = storeReady && online && !changingStore &&
@@ -722,6 +730,7 @@ export default function App() {
         {isStaffView && activeStaffView === 'balcao-dashboard' && currentUser && (
           <BalcaoDashboard
             currentUser={currentUser}
+            caixa={caixa} onUpdateCaixa={handleUpdateCaixa}
             onSilence={silence} ringingId={latestOrderId}
             storeOpen={isStoreOpen}
             storeReady={storeReady}

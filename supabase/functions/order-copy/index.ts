@@ -40,8 +40,9 @@ Deno.serve(async req=>{
       } catch { notes.push('Pix indisponível. Confira a chave da loja e o valor no balcão.') }
     }
     const token=env('WHATSAPP_ACCESS_TOKEN'), sender=env('WHATSAPP_PHONE_NUMBER_ID')
+    let copyStatus="skipped"
     const phone=String(o.client_phone||info.phone||'').replace(/\D/g,'')
-    if(!phone) return reply(200,notes.join(' '))
+    if(!phone) return Response.json({message:notes.join(' '),copyStatus},{headers})
     if(!info.whatsappConsent || !/^(55)?[1-9]\d{9,10}$/.test(phone)) notes.push('Sem autorização ou número para WhatsApp.')
     else try {
       const summary='Preparo médio de 30 a 40 minutos após o aceite. • '+o.items.map((item:any)=>{
@@ -65,11 +66,13 @@ Deno.serve(async req=>{
           template:{name:env('WHATSAPP_TEMPLATE')||'megusta_pedido_aceito',language:{code:'pt_BR'},components:[{type:'body',parameters}]}})
       })
       if(!res.ok || !(await res.json()).messages?.[0]?.id) throw Error()
+      copyStatus="accepted"
       manual=undefined
     } catch {
+      copyStatus=manual && (!token||!sender)?"manual":"uncertain"
       notes.push(!token || !sender?'WhatsApp Business sem configuração.':'Envio automático não confirmado. Confira antes de reenviar.')
-      if(manual) return Response.json({message:notes.join(' '),manual},{headers})
+      if(manual) return Response.json({message:notes.join(' '),manual,copyStatus},{headers})
     }
-    return reply(200,notes.join(' '))
+    return Response.json({message:notes.join(' '),copyStatus},{headers})
   } catch { return reply(500,'Falha ao emitir a via do cliente.') }
 })

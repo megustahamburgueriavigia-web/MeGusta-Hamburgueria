@@ -72,6 +72,9 @@ export function fromOrderRow(row: any): Order {
     acceptedAt: row.accepted_at ?? undefined,
     dispatchedAt: row.dispatched_at ?? undefined,
     completedAt: row.completed_at ?? undefined,
+    finalizedAt: row.finalized_at,
+    createdAt: row.created_at,
+    paidAtDispatch: row.paid_at_dispatch,
     deliveredAt: row.delivered_at ?? undefined,
     outForDeliveryAt: row.out_for_delivery_at ?? undefined,
     clientDeviceToken: row.client_device_token ?? undefined,
@@ -487,34 +490,37 @@ export function subscribePrinterConfigSupabase(callback: (config: any) => void) 
 
 export function subscribeCaixaSupabase(callback: (caixa: CaixaRecord | null) => void) {
   if (!supabase) return () => {};
-  let active = true;
+  let active = true, revision=0;
 
   const fetchSetting = async () => {
+    const request=++revision
     const { data, error } = await supabase
       .from('settings')
       .select('value')
       .eq('key', 'caixa_status')
       .maybeSingle();
-    if (!error && active) {
+    if (!error && active && request===revision) {
       callback(data ? (data.value as CaixaRecord) : null);
     }
   };
 
   fetchSetting();
+  window.addEventListener('mg:cash-sync',fetchSetting)
+  window.addEventListener('online',fetchSetting)
 
   const channel = supabase
     .channel(nextChannelName('caixa_status'))
     .on(
       'postgres_changes',
       { event: '*', schema: 'public', table: 'settings', filter: 'key=eq.caixa_status' },
-      () => {
-        fetchSetting();
-      }
+      () => { void fetchSetting() }
     )
-    .subscribe();
+    .subscribe(status=>{if(status==='SUBSCRIBED')void fetchSetting()});
 
   return () => {
     active = false;
+    window.removeEventListener('mg:cash-sync',fetchSetting)
+    window.removeEventListener('online',fetchSetting)
     supabase?.removeChannel(channel);
   };
 }
@@ -711,12 +717,18 @@ export function deleteSystemUserFromSupabase(id: string) {
 }
 export const deleteEntregadorFromSupabase = deleteSystemUserFromSupabase;
 
-export async function saveCaixaToSupabase(caixa: CaixaRecord) {
-  if (!supabase) return;
-  const { error } = await supabase
-    .from('settings')
-    .upsert({ key: 'caixa_status', value: caixa });
-  if (error) console.error('Failed to save caixa to Supabase:', error);
+export async function saveCaixaToSupabase(caixa:CaixaRecord,prior:CaixaRecord|null){
+  const db=supabase!
+  const value={...caixa,revision:crypto.randomUUID()}
+  let query
+  if(prior){
+    const change=db.from('settings').update({value}).eq('key','caixa_status')
+      .eq('value->>id',prior.id).eq('value->>isOpen',String(prior.isOpen))
+    query=prior.revision?change.eq('value->>revision',prior.revision):change.is('value->>revision',null)
+  }else query=db.from('settings').insert({key:'caixa_status',value})
+  const {data,error}=await query.select('value').single()
+  if(error||!data)throw Error('Caixa alterado ou indisponível')
+  return data.value as CaixaRecord
 }
 
 export async function addOrderSecurelyToSupabase(

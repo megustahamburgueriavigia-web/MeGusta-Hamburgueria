@@ -1,3 +1,4 @@
+import {recordCopy} from './copyLog'
 import {deviceDeliveryToken,randomDeliveryToken} from './deliveryToken'
 import {supabase} from './supabase'
 import {fromOrderRow} from './supabaseServices'
@@ -5,9 +6,14 @@ import {autoPrintOrderOnAccept} from './printer'
 import type {Order} from '../types'
 
 export async function issueReceipt(order:Order) {
+  recordCopy(order.id,"pending")
   const copy = supabase!.functions.invoke('order-copy',{body:{id:order.id}})
     .then(({error,data})=>error ? {message:'Confira a via do cliente. Envio não confirmado.'} : data)
     .catch(()=> ({message:'Envio não confirmado. Confira a conexão.'}))
+    .then(result=>{
+      recordCopy(order.id,result?.copyStatus||'uncertain')
+      return result
+    })
   const print = await autoPrintOrderOnAccept(order).catch(()=>({success:false}))
   const result=await copy
   const notice = [print.success ? '' : 'Comanda #'+order.id+' sem confirmação. Confira o papel antes de reimprimir.', result?.message].filter(Boolean)

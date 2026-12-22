@@ -1,3 +1,5 @@
+import CopyHistory from './CopyHistory'
+import CashHandoffs from '../CashHandoffs'
 import {PrintChecks} from './PrintChecks'
 import {customerNote} from '../../lib/itemNotes'
 import {publicOrigin} from '../../lib/publicOrigin'
@@ -63,7 +65,7 @@ interface BalcaoDashboardProps {
   entregadores: Entregador[];
   caixa?: import('../../types').CaixaRecord | null;
   currentUser?: import('../../types').User | null;
-  onUpdateCaixa?: (caixa: import('../../types').CaixaRecord) => void;
+  onUpdateCaixa?: (caixa: import('../../types').CaixaRecord) => Promise<boolean>;
 }
 
 export const BalcaoDashboard: React.FC<BalcaoDashboardProps> = ({
@@ -448,6 +450,7 @@ export const BalcaoDashboard: React.FC<BalcaoDashboardProps> = ({
   return (
     <div className="space-y-6">
       <PrintChecks orders={orders} reprint={handlePrintOrder}/>
+      <CopyHistory/>
       <section className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-neutral-800 bg-neutral-900 p-4">
         <div aria-live="polite">
           <h2 className="font-black text-white">{!storeReady ? 'Consultando cardápio…' : storeOpen ? 'Recebendo pedidos online' : 'Pedidos online desligados'}</h2>
@@ -1546,6 +1549,7 @@ export const BalcaoDashboard: React.FC<BalcaoDashboardProps> = ({
 
       {activeTab === 'caixa' && (
         <div className="bg-neutral-900 border border-neutral-800 rounded-2xl p-6">
+          {caixa?.isOpen && currentUser && onUpdateCaixa && <CashHandoffs shift={caixa} orders={orders} drivers={entregadores} operator={currentUser} save={onUpdateCaixa}/>}
           <CaixaBalcaoPanel caixa={caixa || null} currentUser={currentUser || null} onUpdateCaixa={onUpdateCaixa} />
         </div>
       )}

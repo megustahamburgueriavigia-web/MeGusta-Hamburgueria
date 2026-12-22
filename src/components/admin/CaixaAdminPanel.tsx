@@ -1,3 +1,4 @@
+import {shiftSales,cents,cashByDriver} from '../../lib/shift'
 import React, { useState, useMemo } from 'react';
 import { CaixaRecord, Order, User } from '../../types';
 import { Lock, Unlock, FileText, Printer, CheckCircle2, DollarSign, ArrowUpRight, ArrowDownRight, Clock, AlertTriangle } from 'lucide-react';
@@ -7,25 +8,7 @@ interface CaixaAdminPanelProps {
   caixa: CaixaRecord | null;
   orders: Order[];
   currentUser: User | null;
-  onUpdateCaixa?: (caixa: CaixaRecord) => void;
-}
-
-function parseOrderDate(dateTimeStr: string): number {
-  if (!dateTimeStr) return 0;
-  const d = new Date(dateTimeStr);
-  if (!isNaN(d.getTime())) return d.getTime();
-  
-  // Format: 'DD/MM/YYYY — HH:mm' or 'DD/MM/YYYY HH:mm' or 'DD/MM/YYYY'
-  const match = dateTimeStr.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s*[—\-]?\s*(\d{1,2}):(\d{2}))?/);
-  if (match) {
-    const day = parseInt(match[1], 10);
-    const month = parseInt(match[2], 10) - 1;
-    const year = parseInt(match[3], 10);
-    const hour = match[4] ? parseInt(match[4], 10) : 0;
-    const min = match[5] ? parseInt(match[5], 10) : 0;
-    return new Date(year, month, day, hour, min).getTime();
-  }
-  return 0;
+  onUpdateCaixa?: (caixa: CaixaRecord) => Promise<boolean>;
 }
 
 export const CaixaAdminPanel: React.FC<CaixaAdminPanelProps> = ({ caixa, orders, currentUser, onUpdateCaixa }) => {
@@ -45,15 +28,7 @@ export const CaixaAdminPanel: React.FC<CaixaAdminPanelProps> = ({ caixa, orders,
     if (!caixa || !caixa.isOpen) {
       return { totalDinheiro: 0, totalPix: 0, totalCartao: 0, totalGeral: 0, orderCount: 0 };
     }
-    const openedAtTime = new Date(caixa.openedAt).getTime();
-    
-    // Filter orders finished during this open session
-    const validOrders = orders.filter(o => {
-      if (o.status !== 'Finalizado' || o.isRefunded) return false;
-      const orderTime = parseOrderDate(o.dateTime);
-      return orderTime >= openedAtTime || orderTime === 0;
-    });
-
+    const validOrders=shiftSales(orders,caixa)
     let totalDinheiro = 0;
     let totalPix = 0;
     let totalCartao = 0;
@@ -76,16 +51,16 @@ export const CaixaAdminPanel: React.FC<CaixaAdminPanelProps> = ({ caixa, orders,
   // Expected physical cash in drawer
   const expectedCashInDrawer = useMemo(() => {
     if (!caixa) return 0;
-    return Math.max(0, caixa.initialAmount + caixaTotals.totalDinheiro - (expenses || 0));
+    return (cents(caixa.initialAmount)+cents(caixaTotals.totalDinheiro)-cents(expenses||0))/100;
   }, [caixa, caixaTotals.totalDinheiro, expenses]);
 
   // Difference between counted and expected
   const difference = useMemo(() => {
     if (!cashInDrawerCounted || isNaN(parseFloat(cashInDrawerCounted))) return null;
-    return parseFloat(cashInDrawerCounted) - expectedCashInDrawer;
+    return (cents(Number(cashInDrawerCounted))-cents(expectedCashInDrawer))/100;
   }, [cashInDrawerCounted, expectedCashInDrawer]);
 
-  const handleOpenCaixaSubmit = (e: React.FormEvent) => {
+  const handleOpenCaixaSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!onUpdateCaixa) return;
 
@@ -98,14 +73,17 @@ export const CaixaAdminPanel: React.FC<CaixaAdminPanelProps> = ({ caixa, orders,
       expenses: 0,
       expensesDescription: '',
     };
-    onUpdateCaixa(newCaixa);
+    if(!await onUpdateCaixa(newCaixa))return
     setIsOpeningForm(false);
   };
 
-  const handleConfirmCloseCaixa = () => {
+  const handleConfirmCloseCaixa = async () => {
     if (!onUpdateCaixa || !caixa) return;
 
-    const counted = cashInDrawerCounted !== '' ? parseFloat(cashInDrawerCounted) : expectedCashInDrawer;
+    const counted=Number(cashInDrawerCounted)
+    if(difference===null||counted<0||!Number.isFinite(counted)||expenses<0)return alert('Confira a contagem e as despesas.')
+    if(cashByDriver(orders,caixa).some(r=>r.balance!==0) &&
+      !confirm('Há diferenças nos repasses de entregas. Encerrar mesmo assim?'))return
 
     const closedCaixa: CaixaRecord = {
       ...caixa,
@@ -114,10 +92,11 @@ export const CaixaAdminPanel: React.FC<CaixaAdminPanelProps> = ({ caixa, orders,
       closedBy: currentUser?.name || 'Administrador Master',
       expenses: expenses || 0,
       expensesDescription: expensesDesc.trim(),
-      finalCalculatedAmount: counted,
+      finalCalculatedAmount: counted, expectedCash:expectedCashInDrawer,difference,
+      totals:caixaTotals,
     };
 
-    onUpdateCaixa(closedCaixa);
+    if(!await onUpdateCaixa(closedCaixa))return
     setShowCloseConfirmModal(false);
     setExpenses(0);
     setExpensesDesc('');
@@ -166,6 +145,7 @@ export const CaixaAdminPanel: React.FC<CaixaAdminPanelProps> = ({ caixa, orders,
                 <p>
                   <strong>Data/Hora:</strong> <span className="text-neutral-400">{new Date(caixa.closedAt).toLocaleString('pt-BR')}</span>
                 </p>
+                {caixa.difference!==undefined && <p>Diferença no fechamento {formatCurrency(caixa.difference)}</p>}
                 {caixa.finalCalculatedAmount !== undefined && (
                   <p>
                     <strong>Valor Final em Caixa:</strong> <span className="text-amber-400 font-black">{formatCurrency(caixa.finalCalculatedAmount)}</span>
@@ -423,7 +403,7 @@ export const CaixaAdminPanel: React.FC<CaixaAdminPanelProps> = ({ caixa, orders,
 
         <button
           type="button"
-          onClick={() => setShowCloseConfirmModal(true)}
+          onClick={() => difference===null?alert('Informe o dinheiro contado na gaveta.'):setShowCloseConfirmModal(true)}
           className="w-full bg-red-600 hover:bg-red-700 text-white font-black text-xs uppercase tracking-wider py-4 rounded-2xl shadow-xl shadow-red-950/50 transition flex items-center justify-center gap-2 cursor-pointer active:scale-95"
         >
           <Lock className="w-4 h-4" /> Confirmar Fechamento de Caixa

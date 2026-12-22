@@ -13,7 +13,7 @@ const code=fs.readFileSync('supabase/functions/_shared/pix.ts','utf8').replace('
 new Function('Deno','fetch','createClient',ts.transpile(code,{target:ts.ScriptTarget.ES2022}))({serve:f=>fn=f,env:{get:()=> 'test'}},fake,()=>db)
 ;(async()=>{
 const r=await fn(new Request('https://test.invalid',{method:'POST',headers:{Authorization:'Bearer test'},body:JSON.stringify({id:o.id,total:0.01})}))
-assert.equal((await r.json()).message,'')
+assert.deepEqual(await r.json(),{message:'',copyStatus:'accepted'})
 assert.equal(captured,undefined)
 assert.match(sent.template.components[0].parameters[1].text,/Suco de Manga/)
 assert.match(sent.template.components[0].parameters[1].text,/30 a 40 minutos/)
@@ -32,6 +32,13 @@ for (const method of ['Dinheiro','Cartão']) {
 }
 offline=true
 const fallback=await fn(new Request('https://test.invalid',{method:'POST',headers:{Authorization:'Bearer test'},body:JSON.stringify({id:o.id})}))
-assert.match((await fallback.json()).manual.text,/30 a 40 minutos/)
+const failed=await fallback.json()
+assert.match(failed.manual.text,/30 a 40 minutos/)
+assert.equal(failed.copyStatus,'uncertain')
+o.delivery_details.whatsappConsent=false
+sent=null
+const skipped=await fn(new Request('https://test.invalid',{method:'POST',headers:{Authorization:'Bearer test'},body:JSON.stringify({id:o.id})}))
+assert.equal((await skipped.json()).copyStatus,'skipped')
+assert.equal(sent,null)
 console.log('Simulação Pix e WhatsApp aprovada')
 })()

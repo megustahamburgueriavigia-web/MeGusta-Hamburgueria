@@ -10,24 +10,18 @@ interface CaixaBalcaoPanelProps {
 
 export const CaixaBalcaoPanel: React.FC<CaixaBalcaoPanelProps> = ({ caixa, currentUser, onUpdateCaixa }) => {
   const [initialAmount, setInitialAmount] = useState('');
-  const [password, setPassword] = useState('');
+
   const [error, setError] = useState('');
 
   const handleOpenCaixa = (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
 
-    // In a real app we'd verify the user's password against the DB here.
-    // For now, we simulate a simple validation.
-    if (!password) {
-      setError('Informe sua senha para abrir o caixa.');
-      return;
-    }
-
     if (!currentUser || !onUpdateCaixa) return;
 
     const amount = parseFloat(initialAmount.replace(',', '.')) || 0;
     
+    if(amount<0||!Number.isFinite(amount))return setError('Confira o troco inicial.')
     const newCaixa: CaixaRecord = {
       id: Date.now().toString(),
       openedAt: new Date().toISOString(),
@@ -50,7 +44,7 @@ export const CaixaBalcaoPanel: React.FC<CaixaBalcaoPanelProps> = ({ caixa, curre
           <strong>Aberto por:</strong> {caixa.openedBy} em {new Date(caixa.openedAt).toLocaleString('pt-BR')}
         </p>
         <p className="text-[10px] text-emerald-500 font-bold uppercase mt-4 block">
-          * O fechamento e acerto do caixa devem ser feitos pelo Administrador Master.
+          * O fechamento do caixa é feito pelo administrador.
         </p>
       </div>
     );
@@ -63,7 +57,7 @@ export const CaixaBalcaoPanel: React.FC<CaixaBalcaoPanelProps> = ({ caixa, curre
           <Lock className="w-8 h-8 text-red-500" />
         </div>
         <h3 className="text-xl font-black text-white">Abrir Caixa</h3>
-        <p className="text-xs text-neutral-400 mt-2">O caixa está fechado. Informe o valor do troco inicial e sua senha para iniciar as operações.</p>
+        <p className="text-xs text-neutral-400 mt-2">O caixa está fechado. Informe o valor do troco inicial para iniciar as operações.</p>
       </div>
 
       <form onSubmit={handleOpenCaixa} className="space-y-4">
@@ -71,21 +65,11 @@ export const CaixaBalcaoPanel: React.FC<CaixaBalcaoPanelProps> = ({ caixa, curre
           <label className="block text-[10px] uppercase font-bold text-neutral-400 mb-1">Troco Inicial (R$)</label>
           <input
             type="number"
-            step="0.01"
+            min="0" step="0.01"
             value={initialAmount}
             onChange={(e) => setInitialAmount(e.target.value)}
             className="w-full bg-neutral-900 border border-neutral-800 rounded-xl px-3 py-3 text-sm text-white focus:outline-none focus:border-emerald-500"
             placeholder="0.00"
-          />
-        </div>
-        <div>
-          <label className="block text-[10px] uppercase font-bold text-neutral-400 mb-1">Sua Senha</label>
-          <input
-            type="password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            className="w-full bg-neutral-900 border border-neutral-800 rounded-xl px-3 py-3 text-sm text-white focus:outline-none focus:border-emerald-500"
-            placeholder="******"
           />
         </div>
         {error && <p className="text-red-400 text-xs font-bold text-center">{error}</p>}

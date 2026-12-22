@@ -9,6 +9,8 @@ updates={}
 opened=False
 channels={}
 calls=[]
+shift=dict(id='test',openedAt='2026-01-01T00:00:00Z',openedBy='Teste',initialAmount=10,isOpen=True,revision='one')
+payments=[]
 def socket(ws):
  def receive(raw):
   msg=json.loads(raw)
@@ -47,6 +49,11 @@ def route(r):
   calls.append((u,r.request.post_data_json))
   data=[dict(id=20261219000125)]
  if 'menu_snapshot' in u:data=dict(open=opened,products=[],categories=[])
+ if 'settings?' in u and 'caixa_status' in u:
+  if r.request.method=='PATCH':
+   payments.append(r.request.post_data_json)
+   shift.update(payments[-1]['value'])
+  data=dict(value=shift)
  if 'settings?' in u and 'store_status' in u:
   if r.request.method=='PATCH':opened=r.request.post_data_json['value']['isOpen']
   data=dict(value=dict(isOpen=opened))
@@ -155,4 +162,14 @@ with sync_playwright() as w:
  p.get_by_text('Tempos por pedido',exact=True).click()
  assert p.evaluate('document.documentElement.scrollWidth<=innerWidth')
  print('OK atraso crítico, entrega, sons distintos, filtros e gráfico individual')
+ ticket.update(id=130,payment_method='Dinheiro',paid_at_dispatch=False,finalized_at=ago(0))
+ publish('orders',ticket,'INSERT')
+ p.get_by_role('button',name='Caixa',exact=True).first.click()
+ p.get_by_text('Acerto dos entregadores',exact=False).first.click()
+ p.get_by_label('Recebido de Ana').fill('15.50')
+ p.on('dialog',lambda d:d.accept())
+ p.get_by_text('Registrar repasse',exact=True).first.click()
+ p.get_by_text('Falta R$ 4,50',exact=True).wait_for()
+ assert len(payments)==1 and shift['handoffs'][0]['amountCents']==1550
+ print('OK Balcão: caixa em aberto, repasse parcial e saldo')
  b.close()
