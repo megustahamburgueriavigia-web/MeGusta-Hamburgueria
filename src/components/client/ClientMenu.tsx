@@ -51,9 +51,37 @@ export const ClientMenu: React.FC<ClientMenuProps> = ({
   const qr = new URLSearchParams(location.search).get('table')
   const tableOrigin = qr && /^[0-9]{1,4}$/.test(qr) ? 'Mesa '+qr : null
   const cartKey=tableOrigin?'clientCart:'+tableOrigin:'clientCart'
+  const [activeTab, setActiveTab] = useState<'menu' | 'orders'>('menu');
+  const strip = React.useRef<HTMLDivElement>(null);
+  const [edges, setEdges] = useState({left:false, right:false});
+  useEffect(() => {
+    const el = strip.current;
+    if (!el) return;
+    const update = () => {
+      const left = el.scrollLeft > 1;
+      const right = el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
+      setEdges(old => old.left === left && old.right === right ? old : {left,right});
+    };
+    const wheel = (event: WheelEvent) => {
+      if (event.ctrlKey || event.shiftKey || event.deltaX || !event.deltaY ||
+          !window.matchMedia('(pointer: fine)').matches) return;
+      const before = el.scrollLeft;
+      el.scrollLeft += event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? el.clientWidth : 1);
+      if (el.scrollLeft !== before) event.preventDefault();
+    };
+    const observer = new ResizeObserver(update);
+    observer.observe(el);
+    el.addEventListener('scroll', update);
+    el.addEventListener('wheel', wheel, {passive:false});
+    update();
+    return () => {
+      observer.disconnect();
+      el.removeEventListener('scroll', update);
+      el.removeEventListener('wheel', wheel);
+    };
+  }, [activeTab, categories, products]);
   const [selectedCategory, setSelectedCategory] = useState<string>('todas');
   const [searchTerm, setSearchTerm] = useState<string>('');
-  const [activeTab, setActiveTab] = useState<'menu' | 'orders'>('menu');
   const [myOrderIds, setMyOrderIds] = useState<number[]>(() => loadMyOrderIds());
   
   useEffect(() => {
@@ -467,13 +495,26 @@ export const ClientMenu: React.FC<ClientMenuProps> = ({
                     {categories.length + 1} seções
                   </span>
                 </div>
-                <span className="text-[10px] sm:text-[11px] text-neutral-500 font-medium">
-                  Deslize para ver todas ➔
-                </span>
+                {(edges.left || edges.right) && (
+                  <div className="hidden sm:flex gap-2">
+                    {([-1,1] as const).map(direction => (
+                      <button type="button" key={direction}
+                        aria-label={direction < 0 ? 'Categorias anteriores' : 'Próximas categorias'}
+                        disabled={direction < 0 ? !edges.left : !edges.right}
+                        className="rounded-full w-10 h-10 bg-neutral-900 border border-neutral-700 text-amber-400 hover:bg-neutral-800 disabled:opacity-30 cursor-pointer disabled:cursor-default"
+                        onClick={() => {
+                          const el = strip.current;
+                          if (el) el.scrollBy({left: direction * el.clientWidth * .8, behavior:'instant'});
+                        }}>
+                        {direction < 0 ? '←' : '→'}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
 
               {/* Large, Prominent Category Buttons with Horizontal Scroll */}
-              <div className="flex gap-2.5 overflow-x-auto pb-3 pt-1 scrollbar-none snap-x snap-mandatory -mx-1 px-1">
+              <div ref={strip} role="region" aria-label="Categorias do cardápio" tabIndex={0} className="menu-strip flex gap-2.5 overflow-x-auto pb-3 pt-1 snap-x snap-mandatory sm:snap-none -mx-1 px-1">
                 {/* Todas as Opções */}
                 <button
                   type="button"
@@ -543,7 +584,7 @@ export const ClientMenu: React.FC<ClientMenuProps> = ({
 
           {/* Products Grid */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-            {filteredProducts.map((product) => (
+            {filteredProducts.map((product, index) => (
               <div
                 key={product.id}
                 onClick={() => {
@@ -560,7 +601,7 @@ export const ClientMenu: React.FC<ClientMenuProps> = ({
                 <div className="p-5 flex gap-4">
                   {/* Product Image */}
                   <div className="w-24 h-24 sm:w-28 sm:h-28 bg-[#1a1a1a] rounded-2xl overflow-hidden flex-shrink-0 relative border border-[#222]">
-                    <img
+                    <img loading={index < 4 ? "eager" : "lazy"} decoding="async"
                       src={product.image || 'https://images.unsplash.com/photo-1568901346375-23c9450c58cd?w=600&auto=format&fit=crop&q=80'}
                       alt={product.name}
                       className="w-full h-full object-cover group-hover:scale-105 transition duration-300"

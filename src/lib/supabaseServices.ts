@@ -323,7 +323,7 @@ export function watchMenu(health:(ok:boolean)=>void,update:(products:Product[],c
     .on('postgres_changes',{event:'*',schema:'public',table:'products'},invalidate)
     .on('postgres_changes',{event:'*',schema:'public',table:'categories'},invalidate)
     .on('postgres_changes',{event:'UPDATE',schema:'public',table:'settings',filter:'key=eq.store_status'},invalidate)
-    .subscribe(status=>{ if(status==='SUBSCRIBED') invalidate() })
+    .subscribe(status=>{ if(active && status==="SUBSCRIBED") refresh.wake() })
   return ()=>{ active=false; refresh(); db.removeChannel(channel) }
 }
 

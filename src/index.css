@@ -130,3 +130,9 @@
   .fixed.inset-0.flex.items-center { padding: .5rem; }
   .fixed.inset-0.flex.items-center > .rounded-3xl { padding: 1rem; }
 }
+
+@media (min-width: 640px) {
+  .menu-strip { scrollbar-color: #fbbf24 #262626; }
+  .menu-strip::-webkit-scrollbar { height: 10px; }
+  .menu-strip::-webkit-scrollbar-thumb { background: #fbbf24; border-radius: 8px; }
+}

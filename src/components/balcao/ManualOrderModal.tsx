@@ -408,7 +408,7 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
                     >
                       <div className="flex items-center gap-3 min-w-0">
                         {prod.image ? (
-                          <img
+                          <img loading="lazy" decoding="async"
                             src={prod.image}
                             alt={prod.name}
                             className="w-12 h-12 rounded-xl object-cover border border-neutral-800 flex-shrink-0"

@@ -22,7 +22,7 @@ async def simulate(browser, index):
         headers = {"access-control-allow-origin": "*"}
         if index == 0 and key in ["products","menu_snapshot"] and calls.count(key)==1:
             return await r.fulfill(status=503, json={}, headers=headers)
-        catalog = dict(products=[PRODUCT],categories=[dict(id=1,name="Lanches")],open=True)
+        catalog = dict(products=[PRODUCT],categories=[dict(id=i+1,name=name) for i,name in enumerate(["Lanches","Hambúrgueres","Combos","Acompanhamentos","Bebidas","Sobremesas","Sucos naturais"])],open=True)
         responses = {**catalog, "menu_snapshot":catalog, "settings":{"value":{"isOpen":True}}}
         await r.fulfill(json=responses.get(key,[]), headers=headers)
     await page.route("**/*",route)
@@ -38,6 +38,26 @@ async def run():
         browser = await w.chromium.launch(executable_path=os.getenv("CHROMIUM"))
         pages=await asyncio.gather(*(simulate(browser,i) for i in range(12)))
         print(len(pages),"menus loaded, including recovery after 503")
+        desktop, mobile = pages[:2]
+        strip = desktop.locator(".menu-strip")
+        assert await strip.locator("button").count() == 8
+        forward = desktop.get_by_label("Próximas categorias")
+        await forward.click(timeout=3000)
+        assert await strip.evaluate("el=>el.scrollLeft>0")
+        await desktop.get_by_label("Categorias anteriores").click(timeout=3000)
+        await strip.hover()
+        await desktop.mouse.wheel(0,120)
+        await desktop.wait_for_function("document.querySelector('.menu-strip').scrollLeft>0",timeout=3000)
+        assert not await mobile.get_by_label("Próximas categorias").is_visible()
+        row = mobile.locator(".menu-strip")
+        await row.scroll_into_view_if_needed()
+        box = await row.bounding_box()
+        session = await mobile.context.new_cdp_session(mobile)
+        await session.send("Emulation.setTouchEmulationEnabled", {"enabled":True})
+        for event,x in [("touchStart",300),("touchMove",220),("touchMove",55),("touchEnd",0)]:
+            await session.send("Input.dispatchTouchEvent",dict(type=event,touchPoints=[dict(x=x,y=box["y"]+30)] if x else []))
+        await mobile.wait_for_function("document.querySelector('.menu-strip').scrollLeft>0",timeout=3000)
+        print("OK desktop arrows, wheel and mobile swipe")
         await browser.close()
 
 asyncio.run(run())
