@@ -8,12 +8,12 @@ export function generatePixPayload(
   const formatStr = (str: string, maxLen: number) =>
     str.normalize("NFD").replace(/[\u0300-\u036f]/g, "").substring(0, maxLen);
 
-  if (!Number.isFinite(amount) || amount <= 0 || amount.toFixed(2).length > 13) throw Error('Valor inválido');
+  if (!Number.isFinite(amount) || amount < 0.01 || amount >= 1e10 || amount.toFixed(2).length > 13) throw Error('Valor inválido');
   let formattedKey = pixKey.trim();
   if (/^55[0-9]{11}$/.test(formattedKey)) formattedKey = '+' + formattedKey;
   // Se for celular (11 dígitos sem formatação), adiciona +55
-  if (pixKey.length === 11 && /^\d+$/.test(pixKey)) {
-    formattedKey = '+55' + pixKey;
+  if (/^[0-9]{11}$/.test(formattedKey)) {
+    formattedKey = '+55' + formattedKey;
   }
 
   const tlv = (id: string, value: string) => {
