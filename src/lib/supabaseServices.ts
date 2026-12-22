@@ -189,7 +189,7 @@ export function subscribeOrdersSupabase(callback: (orders: Order[]) => void, liv
   let timer: ReturnType<typeof setTimeout> | undefined
   let retries = 0
   const schedule = (delay = 0) => {
-    if (!active || busy || timer !== undefined) return
+    if (!active || busy || timer !== undefined || navigator.onLine === false) return
     timer = setTimeout(flush, delay)
   }
   async function flush() {
@@ -233,7 +233,7 @@ export function subscribeOrdersSupabase(callback: (orders: Order[]) => void, liv
       retries=0
       if (active) {
         callback(Array.from(cache.values()).sort((a,b)=>b.id-a.id))
-        live?.(connected && !full)
+        live?.(connected && !full && navigator.onLine !== false)
       }
     } catch {
       if (active) live?.(false)
@@ -246,6 +246,20 @@ export function subscribeOrdersSupabase(callback: (orders: Order[]) => void, liv
     }
   }
   const reconnect = () => { full=true; schedule() }
+  const pause = () => {
+    clearTimeout(timer)
+    timer=undefined
+    full=true
+    live?.(false)
+  }
+  const resume = () => {
+    if(!active || navigator.onLine===false)return
+    // A missed update may leave an apparently open socket with stale orders.
+    clearTimeout(timer)
+    timer=undefined
+    reconnect()
+  }
+  const visible = () => { if(!document.hidden) resume() }
   const channel = db.channel(nextChannelName('orders'))
     .on('postgres_changes',{event:'*',schema:'public',table:'orders'},event=>{
       const id = Number(event.eventType==='DELETE' ? event.old.id : event.new.id)
@@ -266,13 +280,21 @@ export function subscribeOrdersSupabase(callback: (orders: Order[]) => void, liv
     if (!connected && navigator.onLine !== false) reconnect()
   },5000)
   window.addEventListener('mg:delivery-sync',reconnect)
-  window.addEventListener('online',reconnect)
+  window.addEventListener('online',resume)
+  window.addEventListener('offline',pause)
+  window.addEventListener('mg:retry-orders',resume)
+  window.addEventListener('mg:resume',resume)
+  document.addEventListener('visibilitychange',visible)
   return () => {
     active=false
     clearTimeout(timer)
     clearInterval(fallback)
     window.removeEventListener('mg:delivery-sync',reconnect)
-    window.removeEventListener('online',reconnect)
+    window.removeEventListener('online',resume)
+    window.removeEventListener('offline',pause)
+    window.removeEventListener('mg:retry-orders',resume)
+    window.removeEventListener('mg:resume',resume)
+    document.removeEventListener('visibilitychange',visible)
     db.removeChannel(channel)
   }
 }

@@ -32,7 +32,8 @@ def route(r):
   if path.endswith('/'):path+='index.html'
   asset=(dist/path).resolve()
   if dist not in asset.parents or not asset.is_file():return r.abort()
-  return r.fulfill(body=asset.read_bytes(),content_type=mimetypes.guess_type(path)[0] or 'application/octet-stream')
+  headers={"Content-Security-Policy":"script-src 'self'; frame-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"} if path.endswith('.html') else {}
+  return r.fulfill(headers=headers,body=asset.read_bytes(),content_type=mimetypes.guess_type(path)[0] or 'application/octet-stream')
  if 'supabase.co/' not in u:return r.abort()
  data=[]
  if '/orders?' in u and 'id=in.' in u:
@@ -58,6 +59,11 @@ with sync_playwright() as w:
   page.route_web_socket('**/*',socket)
   page.set_default_timeout(3500)
 
+ def wait_for_js(expression):
+  for _ in range(70):
+   if p.evaluate(expression):return
+   p.wait_for_timeout(50)
+  raise AssertionError(expression)
  p.add_init_script("""AbortSignal.timeout=undefined;
  window.bells=[];
  window.MeGustaAlerts={watch:on=>window.watching=on,ring:id=>bells.push(id)}""")
@@ -70,7 +76,21 @@ with sync_playwright() as w:
  p.locator('button[type=submit]').click()
 
  p.get_by_text('Pedidos em tempo real',exact=True).wait_for()
- p.wait_for_function("window.watching===true")
+ wait_for_js("window.watching===true")
+ status=p.get_by_label('Estado da conexão dos pedidos')
+ status.click()
+ sync=p.get_by_text('Sincronizar pedidos',exact=True)
+ p.context.set_offline(True)
+ wait_for_js("JSON.parse(localStorage.getItem('mg:connection:v1')||'[]')[0]?.state===0")
+ assert sync.is_disabled()
+ with p.expect_response(lambda r:'/orders?' in r.url and 'select=*' in r.url):
+  p.context.set_offline(False)
+ p.get_by_text('Pedidos em tempo real',exact=True).wait_for()
+ with p.expect_response(lambda r:'/orders?' in r.url and 'select=*' in r.url):
+  sync.click()
+ status.click()
+ assert not calls
+ print('OK conexão interrompida, recuperação automática e atualização manual')
  p.evaluate("window.mgCheckOrders()")
  assert polls
  publish('orders',dict(id=20261219000125,date_time='13:10',client_name='Cliente de exemplo',delivery_details=dict(address='Rua Exemplo',number='10',neighborhood='Centro',phone=''),origin='Delivery',payment_method='PIX',paid=False,status='Pronto',delivery_token='4815',items=[dict(id=1,name='Hambúrguer',price=20,quantity=2)],total=40),'INSERT')
@@ -90,14 +110,14 @@ with sync_playwright() as w:
  assert not any(p.evaluate('bells'))
  for number in [126,127]:
   publish('orders',dict(id=number,date_time='13:15',client_name='Teste '+str(number),origin='Balcão',payment_method='PIX',paid=False,status='Novo',items=[],total=20),'INSERT')
-  p.wait_for_function("bells.at(-1)==='126'")
+  wait_for_js("bells.at(-1)==='126'")
  p.get_by_text('Teste 127',exact=True).first.wait_for(state='attached')
  p.evaluate("mgSilence('126')")
- p.wait_for_function("bells.at(-1)==='127'")
+ wait_for_js("bells.at(-1)==='127'")
  p.evaluate("mgSilence('126')")
  assert p.evaluate("bells.at(-1)==='127'")
  p.keyboard.press('AudioVolumeDown')
- p.wait_for_function("bells.at(-1)===''")
+ wait_for_js("bells.at(-1)===''")
  assert len(calls)==1
  print('OK: consulta sem AbortSignal.timeout, fila e volume sem alterar venda')
  from datetime import datetime,timezone,timedelta
@@ -108,7 +128,7 @@ with sync_playwright() as w:
  ticket=dict(id=128,date_time='13:16',client_name='Teste atraso',origin='Delivery',payment_method='PIX',paid=False,status='Em Preparação',items=[],total=20,accepted_at=ago(61))
  publish('orders',ticket,'INSERT')
  p.get_by_text('URGENTE · 61 min',exact=False).first.wait_for()
- p.wait_for_function('tones.includes(880)')
+ wait_for_js('tones.includes(880)')
  updates[128]=ticket
  ticket.update(status='Saiu para Entrega',entregador_id='Ana',dispatched_at=ago(18))
  publish('orders',ticket,'UPDATE')
@@ -116,7 +136,7 @@ with sync_playwright() as w:
  ticket.update(status='Finalizado',completed_at=ago(0),paid=True)
  publish('orders',ticket,'UPDATE')
  p.get_by_text('Entregue #128 · Ana').wait_for()
- p.wait_for_function('tones.includes(1047)')
+ wait_for_js('tones.includes(1047)')
  p.get_by_text('Desempenho das entregas',exact=True).click()
  p.get_by_text('Saída até entrega · 18 min').wait_for()
  p.locator('details select').first.select_option('Ana')

@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 
 interface HeaderProps {
+  online:boolean; live:boolean; lastSync:number;
   currentView: string;
   setCurrentView: (view: string) => void;
   currentUser: User | null;
@@ -24,6 +25,7 @@ interface HeaderProps {
 }
 
 export const Header: React.FC<HeaderProps> = ({
+  online,live,lastSync,
   currentView,
   setCurrentView,
   currentUser,
@@ -41,13 +43,13 @@ export const Header: React.FC<HeaderProps> = ({
       {currentUser && (
         <div className="bg-red-950/90 border-b border-red-900/50 text-red-200 px-3 sm:px-4 py-1.5 text-xs flex justify-between items-center gap-2 flex-wrap w-full max-w-full overflow-hidden">
           <div className="flex items-center gap-2 min-w-0 flex-1">
-            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0"></span>
             <span className="font-semibold truncate text-[11px] sm:text-xs">
               Sessão: <strong className="font-black text-white">{currentUser.name}</strong> (
               {currentUser.role === 'master' ? '👑 Admin Master' : currentUser.role === 'entregador' ? '🛵 Entregador' : '🏪 Balcão'}
               )
             </span>
           </div>
+          <Connection online={online} live={live} lastSync={lastSync}/>
           <button
             onClick={onLogout}
             className="bg-[#1a1a1a] hover:bg-neutral-800 text-neutral-300 px-2.5 py-1 rounded-lg transition text-[10px] sm:text-[11px] font-bold flex items-center gap-1 border border-[#333] shrink-0 cursor-pointer"
@@ -238,3 +240,54 @@ export const Header: React.FC<HeaderProps> = ({
     </header>
   );
 };
+
+const logKey='mg:connection:v1'
+const labels=['Sem internet','Reconectando','Conectado']
+type Entry={time:number,state:number}
+const clock=(time:number)=>new Date(time).toLocaleString('pt-BR')
+function readLog():Entry[]{
+  try{
+    const rows=JSON.parse(localStorage.getItem(logKey)||'[]')
+    if(Array.isArray(rows))return rows.filter(r=>Number.isFinite(r?.time)&&[0,1,2].includes(r.state)).slice(0,20)
+  }catch{}
+  return []
+}
+
+function Connection({online,live,lastSync}:Pick<HeaderProps,'online'|'live'|'lastSync'>){
+  const state=!online?0:live?2:1
+  const [log,setLog]=useState(readLog)
+  const [open,toggle]=useState(false)
+  const [retry,setRetry]=useState(false)
+  React.useEffect(()=>{
+    // Ignore the normal short subscription handshake on startup.
+    const timer=setTimeout(()=>{
+      const rows=readLog()
+      if(rows[0]?.state===state)return
+      const next=[{time:Date.now(),state},...rows].slice(0,20)
+      setLog(next)
+      try{localStorage.setItem(logKey,JSON.stringify(next))}catch{}
+    },state===1?3000:0)
+    return ()=>clearTimeout(timer)
+  },[state])
+  React.useEffect(()=>{
+    if(!retry)return
+    const timer=setTimeout(()=>setRetry(false),3000)
+    return ()=>clearTimeout(timer)
+  },[retry])
+  return <>
+    <button type="button" aria-expanded={open} aria-label="Estado da conexão dos pedidos"
+      className={'rounded-full px-2 py-1 text-[11px] font-bold '+(state===2?'bg-emerald-950 text-emerald-300':'bg-amber-950 text-amber-200')}
+      onClick={()=>toggle(!open)}>● {labels[state]}</button>
+    {open && <section className="order-last w-full rounded-lg bg-zinc-950 p-3 text-zinc-100">
+      <p role="status">{lastSync?'Última atualização dos pedidos em '+clock(lastSync):'Aguardando a primeira atualização dos pedidos.'}</p>
+      <button type="button" disabled={!online||retry} className="my-2 rounded bg-amber-400 px-3 py-2 font-bold text-black disabled:opacity-60"
+        onClick={()=>{setRetry(true);window.dispatchEvent(new Event('mg:retry-orders'))}}>
+        {retry?'Atualização solicitada':'Sincronizar pedidos'}
+      </button>
+      <details>
+        <summary className="cursor-pointer">Histórico de conexão neste dispositivo</summary>
+        <ol className="max-h-32 overflow-auto mt-2">{log.map(r=><li key={r.time}>{clock(r.time)} · {labels[r.state]}</li>)}</ol>
+      </details>
+    </section>}
+  </>
+}

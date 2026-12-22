@@ -156,8 +156,15 @@ public final class Painel extends Activity {
                         path.endsWith(".css") ? "text/css" :
                         path.endsWith(".png") ? "image/png" :
                         path.endsWith(".webmanifest") ? "application/manifest+json" : "text/html";
+                    java.util.Map<String,String> headers = new java.util.HashMap<>();
+                    headers.put("Cache-Control","no-store");
+                    headers.put("X-Content-Type-Options","nosniff");
+                    if ("text/html".equals(type)) {
+                        headers.put("Content-Security-Policy",
+                            "script-src 'self'; frame-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'");
+                    }
                     return new WebResourceResponse(type, "UTF-8", 200, "OK",
-                        Collections.singletonMap("Cache-Control","no-store"),
+                        headers,
                         getAssets().open(path.substring(1)));
                 } catch (IOException ex) {
                     return new WebResourceResponse("text/plain","UTF-8",404,"Missing",
@@ -165,7 +172,7 @@ public final class Painel extends Activity {
                 }
             }
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest req) {
-                if (!req.isForMainFrame()) return false;
+                if (!req.isForMainFrame()) return !"about:blank".equals(req.getUrl().toString());
                 Uri uri = req.getUrl();
                 boolean secure = "https".equals(uri.getScheme());
                 if (secure && HOST.equals(uri.getAuthority()) &&

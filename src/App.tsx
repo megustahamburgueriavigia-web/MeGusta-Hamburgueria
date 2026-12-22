@@ -132,6 +132,7 @@ export default function App() {
   function silence(id:number) {setMuted(prev=>prev.has(id)?prev:new Set(prev).add(id))}
   function acknowledge(){if(latestOrderId!==undefined) silence(latestOrderId); else setBillAlert(false)}
   useEffect(()=>{if(!currentUser){setMuted(new Set());setBillAlert(false)}},[currentUser])
+  const [lastSync,setLastSync]=useState(0)
   const [ordersLive,setOrdersLive] = useState(false);
   const [storeReady,setStoreReady] = useState(false);
   const [changingStore,setChangingStore] = useState(false);
@@ -228,8 +229,12 @@ export default function App() {
     });
     if (!currentUser) return;
 
+    setOrdersLive(false)
+    setLastSync(0)
+    initialLoadRef.current=true
     const unsubscribeOrders = !isStaffRoute ? () => {} : subscribeOrders((firebaseOrders) => {
 
+      setLastSync(Date.now())
       setOrders(currentUser.role==='entregador' ? firebaseOrders : labelOrders(firebaseOrders));
       if (!supabase) saveOrders(firebaseOrders);
 
@@ -679,6 +684,7 @@ export default function App() {
         {online ? 'Não foi possível atualizar o cardápio. Tentando novamente…' : 'Sem conexão. Aguarde a internet voltar antes de enviar ou aceitar pedidos.'}
       </div>}
       <Header
+        lastSync={lastSync} online={online} live={ordersLive}
         currentView={isStaffView ? activeStaffView : 'client-menu'}
         setCurrentView={setCurrentView}
         currentUser={isStaffView ? currentUser : null}
