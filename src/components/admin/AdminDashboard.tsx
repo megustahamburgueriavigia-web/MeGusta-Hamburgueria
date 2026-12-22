@@ -1848,6 +1848,39 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 </div>
               </div>
 
+              {/* Configuração Especial de Combo (Batata + Bebida) */}
+              <div className="bg-[#161616] border border-neutral-800 p-4 rounded-2xl space-y-3">
+                <div className="flex items-center justify-between">
+                  <label className="text-xs font-black uppercase text-white flex items-center gap-2 cursor-pointer select-none">
+                    <span className="text-base">🍟</span>
+                    <span>Configuração de Combo (Batata + Bebida)</span>
+                  </label>
+                  <input
+                    type="checkbox"
+                    checked={isComboProduct(editingProduct)}
+                    onChange={(e) =>
+                      setEditingProduct((prev) => ({
+                        ...prev,
+                        isCombo: e.target.checked,
+                      }))
+                    }
+                    className="w-4 h-4 accent-amber-500 rounded cursor-pointer"
+                  />
+                </div>
+
+                {isComboProduct(editingProduct) && (
+                  <div className="bg-amber-950/30 border border-amber-500/50 p-3.5 rounded-xl space-y-2.5 text-xs animate-in fade-in duration-200">
+                    <div className="flex items-center gap-2 text-emerald-400 font-bold">
+                      <span className="text-base shrink-0">✓</span>
+                      <span>Item <strong>Batata Frita</strong>: Incluso automaticamente no pedido do combo</span>
+                    </div>
+
+                    <DrinkEditor product={editingProduct} products={products}
+                      onChange={comboDrinkOptions=>setEditingProduct(prev=>({...prev,comboDrinkOptions}))}/>
+                  </div>
+                )}
+              </div>
+
               {/* Sub-categoria se a categoria possuir sub-categorias */}
               {(() => {
                 const currentCat = categories.find((c) => c.name === editingProduct.category);
@@ -1967,39 +2000,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     <option value="Não">Não</option>
                   </select>
                 </div>
-              </div>
-
-              {/* Configuração Especial de Combo (Batata + Bebida) */}
-              <div className="bg-[#161616] border border-neutral-800 p-4 rounded-2xl space-y-3">
-                <div className="flex items-center justify-between">
-                  <label className="text-xs font-black uppercase text-white flex items-center gap-2 cursor-pointer select-none">
-                    <span className="text-base">🍟</span>
-                    <span>Configuração de Combo (Batata + Bebida)</span>
-                  </label>
-                  <input
-                    type="checkbox"
-                    checked={isComboProduct(editingProduct)}
-                    onChange={(e) =>
-                      setEditingProduct((prev) => ({
-                        ...prev,
-                        isCombo: e.target.checked,
-                      }))
-                    }
-                    className="w-4 h-4 accent-amber-500 rounded cursor-pointer"
-                  />
-                </div>
-
-                {isComboProduct(editingProduct) && (
-                  <div className="bg-amber-950/30 border border-amber-500/50 p-3.5 rounded-xl space-y-2.5 text-xs animate-in fade-in duration-200">
-                    <div className="flex items-center gap-2 text-emerald-400 font-bold">
-                      <span className="text-base shrink-0">✓</span>
-                      <span>Item <strong>Batata Frita</strong>: Incluso automaticamente no pedido do combo</span>
-                    </div>
-
-                    <DrinkEditor product={editingProduct} products={products}
-                      onChange={comboDrinkOptions=>setEditingProduct(prev=>({...prev,comboDrinkOptions}))}/>
-                  </div>
-                )}
               </div>
 
               {/* Adicionais Section */}

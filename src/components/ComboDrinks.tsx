@@ -1,15 +1,30 @@
 import React from 'react'
 import type {Product} from '../types'
-import {drinksFor,menuDrinks,drinkKey} from '../lib/comboDrinks'
+import {drinksFor,menuDrinks,drinkKey,uniqueDrinks} from '../lib/comboDrinks'
 
 export function DrinkEditor({product,products,onChange}:{
   product:Partial<Product>, products:Product[], onChange:(names:string[])=>void
 }) {
   const names=product.comboDrinkOptions ?? drinksFor(product,products)
-  const options=menuDrinks(products).filter(n=>!names.some(x=>drinkKey(x)===drinkKey(n)))
+  const [initial]=React.useState(()=>names)
+  const options=uniqueDrinks([...menuDrinks(products),...initial])
   return <div className="space-y-3 pt-2 border-t border-amber-500/25">
     <h4 className="font-bold text-amber-400 text-sm">Bebidas do combo ({names.length})</h4>
-    <p className="text-neutral-300">Cada combo inclui uma bebida. Edite os nomes e volumes abaixo. As mudanças valem só para este combo.</p>
+    <fieldset className="space-y-2">
+      <legend className="text-white text-sm font-semibold">Quais bebidas o cliente pode escolher?</legend>
+      <p className="text-neutral-300">Marque as opções permitidas. O cliente escolhe uma por combo.</p>
+      {options.map(option=>{
+        const matches=(n:string)=>drinkKey(n)===drinkKey(option)
+        const checked=names.some(matches)
+        return <label key={option} className={'flex gap-3 items-center rounded-lg p-3 border cursor-pointer '+(checked?'border-amber-400 bg-amber-400/10 text-amber-200':'border-neutral-700 text-white')}>
+          <input type="checkbox" className="accent-amber-400 w-5 h-5 shrink-0" checked={checked}
+            onChange={()=>onChange(checked?names.filter(n=>!matches(n)):[...names,option])}/>
+          <span className="break-words min-w-0">{option}</span>
+        </label>
+      })}
+    </fieldset>
+    <h5 className="font-bold text-white">Editar bebidas selecionadas</h5>
+    <p className="text-neutral-300">Nomes e volumes valem só para este combo.</p>
     {names.map((name,i)=><div key={i} className="flex gap-2">
       <input aria-label={'Bebida '+(i+1)} required maxLength={90} placeholder="Ex. Guaraná 350 ml"
         className="min-w-0 flex-1 rounded-lg bg-neutral-950 p-3 text-white border border-neutral-700"
@@ -17,12 +32,6 @@ export function DrinkEditor({product,products,onChange}:{
       <button type="button" className="text-red-300 px-2" aria-label={'Excluir '+name}
         onClick={()=>onChange(names.filter((_,j)=>i!==j))}>Excluir</button>
     </div>)}
-    {options.length>0 && <select aria-label="Adicionar bebida do cardápio" value=""
-      className="w-full rounded-lg p-3 bg-neutral-900 text-white border border-neutral-700"
-      onChange={e=>onChange([...names,e.target.value])}>
-      <option disabled value="">Adicionar do cardápio…</option>
-      {options.map(n=><option key={n}>{n}</option>)}
-    </select>}
     <button type="button" className="w-full rounded-lg p-3 font-bold bg-amber-400 text-black"
       onClick={()=>onChange([...names,''])}>+ Adicionar bebida</button>
     {names.length>1 && <button type="button" className="w-full py-2 text-neutral-300"
