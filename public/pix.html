@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Pix • Me Gusta Hamburgueria</title>
+<style>
+*{box-sizing:border-box}body{background:#101010;color:#fafafa;font:16px/1.5 system-ui;margin:0}main{max-width:470px;margin:auto;padding:32px 20px}header{display:flex;gap:12px;align-items:center;font-weight:800}img{border-radius:12px}h1{font-size:32px;margin-bottom:4px;color:#ffbf28}p{color:#ccc;margin:8px 0 18px}section{background:#1d1d1d;padding:18px;border-radius:18px;border:1px solid #383838;margin:16px 0}h2{font-size:18px;margin:0}input,button{width:100%;border:0;border-radius:10px;padding:14px;font:inherit}input{background:#101010;color:white;margin:12px 0;font-family:monospace}button{background:#ffbf28;color:#201402;font-weight:750;cursor:pointer}button:disabled{opacity:.6}#status{color:#ffcf61}#name{overflow-wrap:anywhere}
+</style>
+<main>
+<header><img src="/icon-180.png" width="48" height="48" alt="">Me Gusta Hamburgueria</header>
+<h1 id="amount">Pagamento Pix</h1>
+<p id="name"></p>
+<div id="options" hidden>
+<p>Escolha uma das opções e pague uma única vez. Confira o valor e o recebedor no app do banco.</p>
+<section><h2>Chave Pix</h2><input readonly aria-label="Chave Pix" id="key"><button>Copiar chave Pix</button></section>
+<section><h2>Pix Copia e Cola</h2><input readonly aria-label="Pix Copia e Cola" id="code"><button>Copiar código com valor</button></section>
+</div>
+<p id="status" role="status">Consultando pagamento…</p>
+</main>
+<script>
+const el=id=>document.getElementById(id)
+const ticket=location.hash.slice(1)
+let serial=0
+async function check(){
+  const current=++serial
+  el('options').hidden=true
+  el('status').textContent='Consultando pagamento…'
+  const controller=new AbortController()
+  const timer=setTimeout(()=>controller.abort(),10000)
+  try{
+    if(!/^\d{1,16}\.\d{13}\.[a-f0-9]{64}$/.test(ticket))throw Error()
+    const response=await fetch('https://rhnneobuitxslswfbjaj.supabase.co/functions/v1/order-copy?pix=1',{
+      method:'POST',body:ticket,signal:controller.signal,credentials:'omit',cache:'no-store'})
+    if(!response.ok)throw Error()
+    const data=await response.json()
+    if(current!==serial)return
+    if(!data.key||!data.code)throw Error()
+    el('amount').textContent='Pix • '+data.total
+    el('name').textContent='Recebedor: '+data.name
+    for(const id of ['key','code'])el(id).value=data[id]
+    el('options').hidden=false
+    el('status').textContent=''
+  }catch{
+    if(current===serial)el('status').textContent='Pix indisponível. Confira se o pedido já foi pago ou cancelado. Se ainda estiver pendente, peça ajuda ao balcão.'
+  }finally{clearTimeout(timer)}
+}
+for(const input of document.querySelectorAll('input')){
+  input.onclick=()=>input.select()
+  const button=input.nextElementSibling
+  const label=button.textContent
+  button.onclick=async()=>{
+    try{await navigator.clipboard.writeText(input.value)}
+    catch{
+      input.focus();input.select()
+      if(!document.execCommand('copy')){el('status').textContent='Toque e segure o texto selecionado e escolha Copiar.';return}
+    }
+    button.textContent=input.id==='key'?'✓ Chave copiada':'✓ Código copiado'
+    setTimeout(()=>button.textContent=label,2000)
+  }
+}
+window.addEventListener('pageshow',check)
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()})
+</script>
+</html>

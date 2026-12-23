@@ -4,9 +4,34 @@ const env = (key:string) => Deno.env.get(key)
 const headers = {'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization, apikey, content-type, x-client-info','Access-Control-Allow-Methods':'POST, OPTIONS'}
 const reply = (status:number,message:string) => Response.json({message},{status,headers})
 const reais = (v:number) => 'R$ '+Number(v).toFixed(2).replace('.',',')
+const site='https://megusta-vigia.patientpond4.chatgpt.site'
+async function pixSignature(ticket:string, signature?:string) {
+  const encoder=new TextEncoder()
+  const key=await crypto.subtle.importKey('raw',encoder.encode(env('SUPABASE_SERVICE_ROLE_KEY')!),{name:'HMAC',hash:'SHA-256'},false,['sign','verify'])
+  const bytes=encoder.encode('megusta:pix-only:'+ticket)
+  if(signature) return crypto.subtle.verify('HMAC',key,Uint8Array.from(signature.match(/../g)!,pair=>parseInt(pair,16)),bytes)
+  return Array.from(new Uint8Array(await crypto.subtle.sign('HMAC',key,bytes)),v=>v.toString(16).padStart(2,'0')).join('')
+}
 Deno.serve(async req=>{
   if(req.method==='OPTIONS') return new Response(null,{headers})
   if(req.method!=='POST') return reply(405,'Método inválido')
+  // This capability grants only the current payment details for one unpaid order.
+  if(new URL(req.url).searchParams.has('pix')){
+    try {
+      const ticket=await req.text()
+      if(!/^\d{1,16}\.\d{13}\.[a-f0-9]{64}$/.test(ticket)) return reply(403,'Link inválido')
+      const [id,expiry,sig]=ticket.split('.')
+      if(Number(expiry)<Date.now() || !await pixSignature(id+'.'+expiry,sig)) return reply(403,'Link expirado ou inválido')
+      const db=createClient(env('SUPABASE_URL')!,env('SUPABASE_SERVICE_ROLE_KEY')!,{auth:{persistSession:false}})
+      const {data:o,error}=await db.from('orders').select('pix_payload,total').eq('id',id)
+        .eq('payment_method','PIX').eq('paid',false).in('status',['Em Preparação','Pronto','Saiu para Entrega']).single()
+      if(error || !o?.pix_payload) return reply(410,'Pagamento indisponível')
+      const {data:setting}=await db.from('settings').select('value').eq('key','pix_config').single()
+      const {chave,nome}=setting?.value||{}
+      if(!chave || !nome || generatePixPayload(chave,nome,'VIGIA',Number(o.total),id)!==o.pix_payload) return reply(410,'Pix alterado')
+      return Response.json({key:chave.trim(),code:o.pix_payload,total:reais(o.total),name:nome},{headers:{...headers,'Cache-Control':'no-store'}})
+    }catch{return reply(503,'Pix indisponível')}
+  }
   const jwt=req.headers.get('authorization')?.match(/^Bearer (.+)$/i)?.[1]
   if(!jwt) return reply(401,'Sessão necessária')
   try {
@@ -68,9 +93,19 @@ Deno.serve(async req=>{
       const confirmation=o.origin==='Delivery'
         ? String(id)+' • 🔐 TOKEN DE ENTREGA: '+o.delivery_token+' • Mostre somente ao receber o pedido'
         : String(id)
-      const fields=[confirmation,summary,reais(o.total),o.payment_method+(o.paid?' • Pago':key?' • Chave Pix: '+key:''),pix||(o.paid?'Pagamento recebido':o.payment_method==='PIX'?'Consulte o balcão':'Pagamento na entrega ou retirada')]
+      const ticket=id+'.'+(Date.now()+86400000)
+      const link=pix ? site+'/pix.html#'+ticket+'.'+await pixSignature(ticket) : ''
+      const track=site+'/cardapio/?track='+id
+      const fields=[confirmation,summary,reais(o.total),o.payment_method+(o.paid?' • Pago':key?' • Chave Pix: '+key:''),
+        (link?'Copiar chave ou Pix Copia e Cola: '+link:o.paid?'Pagamento recebido':o.payment_method==='PIX'?'Consulte o balcão':'Pagamento na entrega ou retirada')+' • Acompanhe seu pedido: '+track]
       const parameters=fields.map(text=>({type:'text',text:text.replace(/\s+/g,' ').trim()}))
-      manual={phone:phone.length<=11?'55'+phone:phone,text:['🍔 Me Gusta • Pedido confirmado #'+confirmation,summary,'Total: '+fields[2],fields[3],pix?'Pix Copia e Cola:':'',fields[4]].filter(Boolean).join('\n')}
+      manual={phone:phone.length<=11?'55'+phone:phone,text:[
+        '🍔 *Me Gusta • Pedido aceito!*', 'Pedido #'+(o.protocol||id),summary,'*Total:* '+fields[2],
+        '*Pagamento:* '+o.payment_method+(o.paid?' • Pago':''),
+        link?'🔑 *Chave Pix:* '+key+'\n*Copiar chave ou Pix Copia e Cola*\n'+link:o.payment_method==='PIX'&&!o.paid?'Consulte o balcão sobre o Pix.':'',
+        o.origin==='Delivery'?'🔐 *Código de entrega: '+o.delivery_token+'*\nInforme somente ao receber seu pedido.':'',
+        '📍 *Acompanhe seu pedido*\n'+track
+      ].filter(Boolean).join('\n\n')}
       if(!token || !sender) throw Error()
       const res=await fetch('https://graph.facebook.com/v24.0/'+sender+'/messages',{
         method:'POST',signal:AbortSignal.timeout(12000),

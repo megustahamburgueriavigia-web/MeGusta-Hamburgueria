@@ -24,7 +24,18 @@ assert.match(sent.template.components[0].parameters[1].text,/30 a 40 minutos/)
 assert.match(sent.template.components[0].parameters[1].text,/Sem cebola/)
 assert.match(sent.template.components[0].parameters[0].text,/4567/)
 assert.match(payload,/540567\.00/); assert.match(sent.template.components[0].parameters[3].text,/5591993459654/)
-assert.equal(sent.template.components[0].parameters[4].text,payload)
+const text=sent.template.components[0].parameters[4].text
+assert.ok(!text.includes(payload))
+assert.ok(text.includes('?track='+o.id))
+const ticket=text.match(/pix\.html#([\w.]+)/)[1]
+const consult=t=>fn(new Request('https://test.invalid/?pix=1',{method:'POST',body:t}))
+o.pix_payload=payload
+const data=await (await consult(ticket)).json()
+assert.deepEqual(data,{key:'+5591993459654',code:payload,name:'ME GUSTA',total:'R$ 67,00'})
+assert.equal((await consult('9'+ticket)).status,403)
+o.total++
+assert.equal((await consult(ticket)).status,410)
+o.total--
 assert.equal(sent.to,'5591900000000')
 for (const method of ['Dinheiro','Cartão']) {
  o.payment_method=method

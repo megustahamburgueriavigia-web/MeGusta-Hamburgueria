@@ -2,6 +2,7 @@ import CopyHistory from './CopyHistory'
 import CashHandoffs from '../CashHandoffs'
 import {PrintChecks} from './PrintChecks'
 import {customerNote} from '../../lib/itemNotes'
+import {generatePixPayload} from '../../lib/pix'
 import {publicOrigin} from '../../lib/publicOrigin'
 import {supabase} from '../../lib/supabase'
 import {tableBalance, tableLedger} from '../../lib/tableOrders'
@@ -263,6 +264,21 @@ export const BalcaoDashboard: React.FC<BalcaoDashboardProps> = ({
     setPrintModalOpen(true);
   };
 
+  const pixOrder = orders.find(o=>o.id===selectedOrderDetails?.id)
+  const separatePix = (() => {
+    if(!pixOrder || pixOrder.paid || pixOrder.isRefunded || pixOrder.paymentMethod!=='PIX' ||
+      !['Em Preparação','Pronto','Saiu para Entrega'].includes(pixOrder.status) ||
+      !pixOrder.deliveryDetails?.whatsappConsent || !pixConfig?.chave || !pixConfig.nome) return
+    const phone=(pixOrder.deliveryDetails.phone || pixOrder.clientPhone || '').replace(/\D/g,'')
+    if(!/^(55)?[1-9]\d{9,10}$/.test(phone)) return
+    try {
+      const code=generatePixPayload(pixConfig.chave,pixConfig.nome,'VIGIA',Number(pixOrder.total),String(pixOrder.id))
+      if(code!==pixOrder.pixPayload) return
+      const url='https://wa.me/'+(phone.length<=11?'55'+phone:phone)+'?text='
+      return {key:url+encodeURIComponent(pixConfig.chave.trim()),code:url+encodeURIComponent(code)}
+    } catch {return}
+  })()
+
   const sendWhatsAppNotification = (order: Order, customMessage?: string, forceStatus?: OrderStatus) => {
     const rawPhone = order.deliveryDetails?.phone?.replace(/\D/g, '') || '';
     if (!rawPhone) {
@@ -276,9 +292,9 @@ export const BalcaoDashboard: React.FC<BalcaoDashboardProps> = ({
     const targetStatus = forceStatus || order.status;
 
     if (!message) {
-      if (targetStatus === 'Saiu para Entrega' || (targetStatus === 'Pronto' && order.origin.includes('Delivery'))) {
+      if (targetStatus === 'Saiu para Entrega') {
         message = `Olá, ${order.clientName}! 👋 Seu pedido #${padOrderId(order.id)} na Me Gusta Hamburgueria SAIU PARA ENTREGA! 🛵💨 Em breve chegará ao seu endereço.`;
-      } else if (targetStatus === 'Pronto' || order.origin.includes('Balcão')) {
+      } else if (targetStatus === 'Pronto' && !order.origin.includes('Delivery')) {
         message = `Olá, ${order.clientName}! 👋 Seu pedido #${padOrderId(order.id)} já está PRONTO e te esperando! 🍔🎉 Pode vir retirar aqui no balcão da Me Gusta Hamburgueria.\n\n`;
         message += `*Total a pagar:* ${formatCurrency(order.total)}\n`;
         message += `*Forma de Pagamento:* ${order.paymentMethod}\n`;
@@ -291,7 +307,7 @@ export const BalcaoDashboard: React.FC<BalcaoDashboardProps> = ({
              message += `\n💵 Sem troco informado.\n`;
            }
          } else if (!order.paid && order.pixPayload) {
-           message += '\nPix Copia e Cola\n'+order.pixPayload;
+           message += '\n🔑 *Pix:* use o link da confirmação do pedido para copiar a chave ou o código com valor.\n';
         }
       } else {
         message = `Olá, ${order.clientName}! 👋 Atualização do seu pedido #${padOrderId(order.id)} na Me Gusta Hamburgueria. O status atual é: ${targetStatus}.`;
@@ -394,7 +410,7 @@ export const BalcaoDashboard: React.FC<BalcaoDashboardProps> = ({
            msg += `*Sem troco informado.\n`;
          }
        } else if (!order.paid && order.pixPayload) {
-         msg += '\nPix Copia e Cola\n'+order.pixPayload;
+         msg += '\n🔑 *Pix:* use o link da confirmação do pedido para copiar a chave ou o código com valor.\n';
        }
        
        msg += `\n⚠️ O entregador solicitará um CÓDIGO DE SEGURANÇA para finalizar a entrega.\n\n`;
@@ -1576,7 +1592,7 @@ export const BalcaoDashboard: React.FC<BalcaoDashboardProps> = ({
       {/* Order Details Modal */}
       {selectedOrderDetails && (
         <div className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 z-50 no-print">
-          <div className="bg-neutral-900 border border-neutral-800 w-full max-w-md rounded-2xl p-6 shadow-2xl space-y-4">
+          <div className="bg-neutral-900 border border-neutral-800 w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-2xl p-6 shadow-2xl space-y-4">
             <div className="flex justify-between items-center border-b border-neutral-800 pb-3">
               <h3 className="text-base font-black text-white uppercase">
                 Detalhes do Pedido #{padOrderId(selectedOrderDetails.id)}
@@ -1668,6 +1684,13 @@ export const BalcaoDashboard: React.FC<BalcaoDashboardProps> = ({
               </div>
             </div>
 
+            {separatePix && <div className="rounded-xl border border-amber-500/30 p-3 space-y-2">
+              <p className="text-sm text-amber-300 font-bold">Enviar Pix separado pelo WhatsApp</p>
+              <div className="flex gap-2 text-center text-sm font-bold">
+                <a className="flex-1 rounded-lg bg-amber-400 p-2 text-black" href={separatePix.key} target="_blank" rel="noopener noreferrer">Só a chave</a>
+                <a className="flex-1 rounded-lg bg-neutral-700 p-2 text-white" href={separatePix.code} target="_blank" rel="noopener noreferrer">Só o Copia e Cola</a>
+              </div>
+            </div>}
             {selectedOrderDetails.deliveryDetails?.phone && (
               <button
                 onClick={() => sendWhatsAppNotification(selectedOrderDetails)}
