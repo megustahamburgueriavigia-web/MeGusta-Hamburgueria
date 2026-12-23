@@ -1,8 +1,9 @@
+import {pendingReservation} from './arrivalPrint'
 import {recordCopy} from './copyLog'
 import {deviceDeliveryToken,randomDeliveryToken} from './deliveryToken'
 import {supabase} from './supabase'
 import {fromOrderRow} from './supabaseServices'
-import {autoPrintOrderOnAccept} from './printer'
+
 import type {Order} from '../types'
 
 export async function issueReceipt(order:Order) {
@@ -14,9 +15,9 @@ export async function issueReceipt(order:Order) {
       recordCopy(order.id,result?.copyStatus||'uncertain')
       return result
     })
-  const print = await autoPrintOrderOnAccept(order).catch(()=>({success:false}))
+
   const result=await copy
-  const notice = [print.success ? '' : 'Comanda #'+order.id+' sem confirmação. Confira o papel antes de reimprimir.', result?.message].filter(Boolean)
+  const notice = [result?.message].filter(Boolean)
   if(result?.manual && /^55[1-9]\d{9,10}$/.test(result.manual.phone)) {
     if(confirm('Pedido aceito. '+notice.join(' ')+' Abrir a via no WhatsApp para enviar manualmente?')){
       const link='https://wa.me/'+result.manual.phone+'?text='+encodeURIComponent(result.manual.text)
@@ -27,6 +28,7 @@ export async function issueReceipt(order:Order) {
 }
 
 export async function acceptOrder(order:Order,paid:boolean) {
+  await pendingReservation(order.id)
   const {data,error} = await supabase!.from('orders')
     .update({status:'Em Preparação',paid,
       ...(order.origin==='Delivery'?{

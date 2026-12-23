@@ -660,6 +660,8 @@ export function generateOrderReceiptHtml(order: Order, duplicate=false): string 
     }
     lines.push('-'.repeat(WIDTH));
     lines.push(justifyLeftRight('Forma Pgto:', order.paymentMethod, WIDTH));
+    if (!order.paid && order.paymentMethod.startsWith('Cartão')) lines.push(centerText('*** LEVAR A MAQUININHA ***', WIDTH));
+    if (!order.paid && order.paymentMethod==='Dinheiro' && !order.changeGiven) lines.push('SEM TROCO');
     if (order.deliveryDetails?.deliveryFee) {
       lines.push(justifyLeftRight('Taxa Entrega:', formatCurrency(order.deliveryDetails.deliveryFee), WIDTH));
     }
@@ -711,6 +713,7 @@ function updateCheck(id:number,pending:boolean){
   }catch{ /* In-memory warning remains available. */ }
   window.dispatchEvent?.(new Event('mg:print-check'))
 }
+export function flagPaperCheck(id:number){updateCheck(id,true)}
 export function confirmPaper(id:number){updateCheck(id,false)}
 export function needsPaperCheck(id:number){
   try{return checks.has(id)||localStorage.getItem(prefix+id)==='1'}
@@ -729,7 +732,7 @@ async function sendTicket(order:Order):Promise<PrintResult>{
   return {success:true,method:'system'}
 }
 
-export async function autoPrintOrderOnAccept(order:Order):Promise<PrintResult>{
+export async function printIncomingOrder(order:Order):Promise<PrintResult>{
   if(sent.has(order.id))return {success:true,method:'already-sent'}
   if(activeJobs.has(order.id)||needsPaperCheck(order.id))return {success:false,method:'pending'}
   activeJobs.add(order.id)

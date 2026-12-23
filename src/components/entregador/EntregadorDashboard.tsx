@@ -413,6 +413,8 @@ export const EntregadorDashboard: React.FC<EntregadorDashboardProps> = ({
                             </span>
                             <span className="font-black text-sm">{order.paymentMethod}</span>
                           </div>
+                          {!order.paid && order.paymentMethod.startsWith('Cartão') &&
+                            <strong className="block mt-2 text-sm">LEVAR A MAQUININHA</strong>}
                           {renderPayment(order)}
                           {order.paymentMethod === 'Dinheiro' && order.changeGiven && order.changeGiven > 0 ? (
                             <div className="mt-2 pt-2 border-t border-current/20 flex justify-between items-center">

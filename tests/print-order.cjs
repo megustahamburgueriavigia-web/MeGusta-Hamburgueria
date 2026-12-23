@@ -14,8 +14,13 @@ async function run(){
   assert.match(html,/CLIENTE RECORRENTE/)
   assert.match(html,/Sem cebola/)
   assert.match(html,/Burger/i)
+  for(const paymentMethod of ['Cartão de Crédito','Cartão de Débito']){
+    const ticket=printer.generateOrderReceiptHtml({...order,paymentMethod})
+    assert.equal(ticket.includes('LEVAR A MAQUININHA'),origin==='Delivery')
+    assert.ok(!printer.generateOrderReceiptHtml({...order,paymentMethod,paid:true}).includes('MAQUININHA'))
+  }
   assert(!html.includes(order.deliveryToken))
-  assert.equal((await printer.autoPrintOrderOnAccept(order)).method,'bluetooth')
+  assert.equal((await printer.printIncomingOrder(order)).method,'bluetooth')
  }
  assert.deepEqual(jobs,[100,101,102])
  const order={id:103,origin:'Mesa 1',items:[],clientName:'Teste',total:0}
@@ -28,7 +33,7 @@ async function run(){
    running--
    return {success:o.id!==103}
  }
- const submit=id=>printer.autoPrintOrderOnAccept({...order,id})
+ const submit=id=>printer.printIncomingOrder({...order,id})
  const result=await Promise.all([submit(103),submit(103),submit(104)])
  assert.deepEqual(result.map(r=>r.method),['bluetooth','pending','bluetooth'])
  assert.equal(printer.needsPaperCheck(103),true)

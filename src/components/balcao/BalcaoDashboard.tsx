@@ -459,10 +459,6 @@ export const BalcaoDashboard: React.FC<BalcaoDashboardProps> = ({
     void acceptOrder(order,isPaid);
   };
 
-  const handleQuickAcceptAndPrint = (order: Order) => {
-    // Aceita imediatamente e dispara a impressão automática da comanda
-    confirmAcceptOrder(order, order.paid || false);
-  };
   return (
     <div className="space-y-6">
       <PrintChecks orders={orders} reprint={handlePrintOrder}/>
@@ -851,7 +847,9 @@ export const BalcaoDashboard: React.FC<BalcaoDashboardProps> = ({
                               </div>
                             )}
                             <div className="pt-1 flex justify-between text-[11px] font-bold text-neutral-400 border-t border-neutral-800">
-                              <span>Pagamento: {order.paymentMethod}</span>
+                              <span>Pagamento: {order.paymentMethod}
+                              {!order.paid && order.paymentMethod.startsWith('Cartão') && order.origin==='Delivery' &&
+                                <strong className="block text-amber-400">LEVAR A MAQUININHA</strong>}</span>
                               {order.amountReceived ? (
                                 <span>Troco p/ {formatCurrency(order.amountReceived)} (Troco: {formatCurrency(order.changeGiven || 0)})</span>
                               ) : null}
@@ -867,19 +865,19 @@ export const BalcaoDashboard: React.FC<BalcaoDashboardProps> = ({
                         </div>
                       )}
 
-                      {/* 6. AÇÕES: ACEITAR E IMPRIMIR AUTOMÁTICO & IMPRIMIR COMANDA */}
+                      {/* 6. AÇÕES: ACEITE E IMPRESSÃO MANUAL */}
                       <div
                         className="flex items-center gap-1.5 pt-1"
                         onClick={(e) => e.stopPropagation()}
                       >
                         <button
                           type="button"
-                          onClick={() => handleQuickAcceptAndPrint(order)}
+                          onClick={() => confirmAcceptOrder(order, !!order.paid)}
                           className="flex-grow bg-gradient-to-r from-emerald-600 to-emerald-500 hover:from-emerald-500 hover:to-emerald-400 text-white text-xs font-black py-2.5 px-3 rounded-xl transition flex items-center justify-center gap-1.5 shadow-lg shadow-emerald-950/40 cursor-pointer active:scale-95"
-                          title="Aceitar Pedido e Imprimir Comanda Automaticamente"
+                          title="Aceitar pedido e enviar a via ao cliente"
                         >
                           <CheckCircle2 className="w-4 h-4 stroke-[2.5]" />
-                          <span>Aceitar e Imprimir</span>
+                          <span>Aceitar Pedido</span>
                         </button>
 
                         <button
@@ -888,7 +886,7 @@ export const BalcaoDashboard: React.FC<BalcaoDashboardProps> = ({
                           className="bg-neutral-800 hover:bg-neutral-700 text-amber-400 hover:text-amber-300 p-2.5 rounded-xl text-xs transition border border-neutral-700 cursor-pointer active:scale-95 shrink-0"
                           title="Imprimir Comanda do Pedido"
                         >
-                          <Printer className="w-4 h-4" />
+                          <Printer className="inline w-4 h-4" /> Imprimir
                         </button>
 
                         <button
@@ -1726,7 +1724,7 @@ export const BalcaoDashboard: React.FC<BalcaoDashboardProps> = ({
         <div className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 z-50 no-print">
           <div className="bg-neutral-900 border border-neutral-800 w-full max-w-sm rounded-3xl p-6 shadow-2xl">
             <h3 className="text-white font-black text-lg mb-2 text-center uppercase">Aceitar Pedido #{padOrderId(acceptModalOpen.order.id)}</h3>
-            <p className="text-neutral-400 text-xs mb-6 text-center">Confirme se o pagamento já foi efetuado antes de imprimir a comanda.</p>
+            <p className="text-neutral-400 text-xs mb-6 text-center">Confirme se o pagamento já foi efetuado antes de enviar a via ao cliente.</p>
             
             <div className="bg-[#1a1a1a] p-4 rounded-xl border border-[#333] mb-6 space-y-2 text-xs">
               <p className="flex justify-between"><span className="text-neutral-500 font-bold">Cliente:</span> <span className="text-white font-bold">{acceptModalOpen.order.clientName}</span></p>

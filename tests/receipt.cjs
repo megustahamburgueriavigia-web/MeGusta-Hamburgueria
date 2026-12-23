@@ -37,12 +37,14 @@ o.total++
 assert.equal((await consult(ticket)).status,410)
 o.total--
 assert.equal(sent.to,'5591900000000')
-for (const method of ['Dinheiro','Cartão']) {
+o.amount_received=100
+for (const method of ['Dinheiro','Cartão de Crédito','Cartão de Débito']) {
  o.payment_method=method
  await fn(new Request('https://test.invalid',{method:'POST',headers:{Authorization:'Bearer test'},body:JSON.stringify({id:o.id})}))
  const fields=sent.template.components[0].parameters
  assert.equal(fields[2].text,'R$ 67,00')
  assert.equal(fields[3].text,method)
+ assert.match(fields[4].text,method==='Dinheiro'?/Troco para R\$ 100,00 • Troco: R\$ 33,00/:/Levar a maquininha/)
  assert.doesNotMatch(fields[4].text,/000201/)
 }
 offline=true

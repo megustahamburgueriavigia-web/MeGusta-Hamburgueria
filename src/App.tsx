@@ -1,3 +1,5 @@
+import {printArrival} from './lib/arrivalPrint'
+import {printIncomingOrder} from './lib/printer'
 import Kitchen from './components/Kitchen'
 import Operations from './components/Operations'
 import {counterAlertsEnabled,nextAlert,pendingChanged} from './lib/orderAlerts'
@@ -236,7 +238,11 @@ export default function App() {
     const unsubscribeOrders = !isStaffRoute ? () => {} : subscribeOrders((firebaseOrders) => {
 
       setLastSync(Date.now())
-      setOrders(currentUser.role==='entregador' ? firebaseOrders : labelOrders(firebaseOrders));
+      const incoming=currentUser.role==='entregador' ? firebaseOrders : labelOrders(firebaseOrders)
+      if(counterAlertsEnabled(isStaffRoute,currentUserRef.current)){
+        for(const order of incoming) if(order.status==='Novo') void printArrival(order)
+      }
+      setOrders(incoming);
       if (!supabase) saveOrders(firebaseOrders);
 
       // Check if a new order was added or if an order became Pronto
@@ -499,7 +505,9 @@ export default function App() {
     }
 
     if (isStaffRoute && !finalOrder.replayed && finalOrder.status === 'Em Preparação') {
-      void issueReceipt(labelOrders([finalOrder,...orders])[0]);
+      const manual=labelOrders([finalOrder,...orders])[0]
+      void printIncomingOrder(manual)
+      void issueReceipt(manual)
     }
     return finalOrder;
   };

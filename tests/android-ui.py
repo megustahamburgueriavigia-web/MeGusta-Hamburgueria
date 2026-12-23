@@ -5,6 +5,8 @@ from pathlib import Path
 base='https://appassets.androidplatform.net/'
 dist=Path('dist').resolve()
 polls=[]
+claims=[]
+receipts=[]
 updates={}
 opened=False
 channels={}
@@ -48,6 +50,14 @@ def route(r):
  if '/orders?' in u and r.request.method=='PATCH':
   calls.append((u,r.request.post_data_json))
   data=[dict(id=132 if 'id=eq.132' in u else 20261219000125)]
+ if '/claim_arrival_print' in u:
+  claims.append(r.request.post_data_json['p_id'])
+  data=claims[-1]==126
+ if '/order-copy' in u:
+  receipts.append(r.request.post_data_json['id'])
+  data=dict(copyStatus='accepted',message='')
+ if '/orders?' in u and 'id=eq.126&' in u and r.request.method=='PATCH':
+  data=[dict(id=126,origin='Balcão',status='Em Preparação',total=20,payment_method='PIX',items=[])]
  if 'menu_snapshot' in u:data=dict(open=opened,products=[],categories=[])
  if 'settings?' in u and 'caixa_status' in u:
   if r.request.method=='PATCH':
@@ -126,6 +136,9 @@ with sync_playwright() as w:
  assert body['entregador_id']=='João' and body['status']=='Saiu para Entrega' and 'delivery_token' not in body
  print('OK: Balcão escolheu o segundo entregador para o pedido pronto')
  assert not any(p.evaluate('bells'))
+ p.evaluate('''window.testPrints=0
+ window.prompt=(key,html)=>{if(key==='megusta-print-v1'){window.testPrints++;return 'ok'}}
+ void 0''')
  for number in [126,127]:
   publish('orders',dict(id=number,date_time='13:15',client_name='Teste '+str(number),origin='Balcão',payment_method='PIX',paid=False,status='Novo',items=[],total=20),'INSERT')
   wait_for_js("bells.at(-1)==='126'")
@@ -138,6 +151,13 @@ with sync_playwright() as w:
  wait_for_js("bells.at(-1)===''")
  assert len(calls)==1
  print('OK: consulta sem AbortSignal.timeout, fila e volume sem alterar venda')
+ wait_for_js("window.testPrints===1")
+ assert not receipts and sorted(claims)==[126,127],claims
+ p.get_by_text('Aceitar Pedido',exact=True).first.wait_for()
+ with p.expect_response(lambda r:'/order-copy' in r.url):
+  p.get_by_text('Teste 126',exact=True).locator('xpath=ancestor::*[.//button[@title="Aceitar pedido e enviar a via ao cliente"]][1]').get_by_text('Aceitar Pedido',exact=True).click()
+ assert receipts==[126] and p.evaluate("testPrints")==1
+ print('OK impressão na chegada, reserva única e WhatsApp no aceite')
  from datetime import datetime,timezone,timedelta
  def ago(minutes):return (datetime.now(timezone.utc)-timedelta(minutes=minutes)).isoformat()
  p.evaluate('''window.tones=[];

@@ -361,8 +361,10 @@ export class PrinterService {
 
     // Payment and Delivery Info
     pushLine(`Pagamento: ${order.paymentMethod}`);
+    if (!order.paid && order.origin==='Delivery' && order.paymentMethod.startsWith('Cartão')) pushLine('*** LEVAR A MAQUININHA ***');
+    if (!order.paid && order.paymentMethod==='Dinheiro' && !order.changeGiven) pushLine('SEM TROCO');
     if (order.paymentMethod === 'Dinheiro') {
-      if (order.amountReceived) pushLine(`Valor Recebido: ${formatCurrency(order.amountReceived)}`);
+      if (order.amountReceived) pushLine(`${order.paid ? 'Valor Recebido' : 'Troco para'}: ${formatCurrency(order.amountReceived)}`);
       if (order.changeGiven) pushLine(`Troco: ${formatCurrency(order.changeGiven)}`);
     }
     

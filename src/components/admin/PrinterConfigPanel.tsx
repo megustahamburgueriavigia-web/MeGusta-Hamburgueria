@@ -647,10 +647,10 @@ export const PrinterConfigPanel: React.FC = () => {
           <div className="p-4 bg-neutral-950 rounded-2xl border border-neutral-800 flex items-center justify-between gap-4">
             <div>
               <strong className="text-sm font-black text-white block">
-                ⚡ Imprimir Automaticamente ao Aceitar Pedido
+                ⚡ Impressão automática na chegada
               </strong>
               <p className="text-xs text-neutral-400 mt-0.5">
-                Assim que você aceitar o pedido na esteira, a comanda correspondente será impressa imediatamente.
+                O Balcão envia a comanda à impressora quando o pedido chega. Ao aceitar, a via segue para o WhatsApp do cliente.
               </p>
             </div>
           </div>

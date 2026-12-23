@@ -361,7 +361,7 @@ export const TableManagement: React.FC<TableManagementProps> = ({
                     {order.obs && <p>{order.obs}</p>}
                     <div className="flex flex-wrap gap-3">
                       {order.status==='Novo' ?
-                        <button className="text-amber-300" onClick={()=>acceptOrder(order,false)}>Aceitar e imprimir</button> :
+                        <button className="text-amber-300" onClick={()=>acceptOrder(order,false)}>Aceitar Pedido</button> :
                         <button onClick={()=>showPrint('Comanda '+order.id,generateOrderReceiptHtml(order),order)}>Reimprimir comanda</button>}
                       <button className="text-red-400" onClick={()=>{
                         const reason=window.prompt('Motivo do cancelamento do pedido #'+order.id)

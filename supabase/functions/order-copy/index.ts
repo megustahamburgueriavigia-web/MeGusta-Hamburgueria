@@ -96,13 +96,19 @@ Deno.serve(async req=>{
       const ticket=id+'.'+(Date.now()+86400000)
       const link=pix ? site+'/pix.html#'+ticket+'.'+await pixSignature(ticket) : ''
       const track=site+'/cardapio/?track='+id
+      const cash=Number(o.amount_received)
+      const instruction=o.paid ? 'Pagamento recebido'
+        : o.payment_method==='Dinheiro' ? (cash>Number(o.total)
+          ? 'Troco para '+reais(cash)+' • Troco: '+reais(cash-Number(o.total)) : 'Sem troco')
+        : o.payment_method.startsWith('Cartão') && o.origin==='Delivery' ? 'Levar a maquininha'
+        : o.payment_method==='PIX' ? 'Consulte o balcão sobre o Pix.' : 'Pagamento na retirada'
       const fields=[confirmation,summary,reais(o.total),o.payment_method+(o.paid?' • Pago':key?' • Chave Pix: '+key:''),
-        (link?'Copiar chave ou Pix Copia e Cola: '+link:o.paid?'Pagamento recebido':o.payment_method==='PIX'?'Consulte o balcão':'Pagamento na entrega ou retirada')+' • Acompanhe seu pedido: '+track]
+        (link?'Copiar chave ou Pix Copia e Cola: '+link:instruction)+' • Acompanhe seu pedido: '+track]
       const parameters=fields.map(text=>({type:'text',text:text.replace(/\s+/g,' ').trim()}))
       manual={phone:phone.length<=11?'55'+phone:phone,text:[
         '🍔 *Me Gusta • Pedido aceito!*', 'Pedido #'+(o.protocol||id),summary,'*Total:* '+fields[2],
         '*Pagamento:* '+o.payment_method+(o.paid?' • Pago':''),
-        link?'🔑 *Chave Pix:* '+key+'\n*Copiar chave ou Pix Copia e Cola*\n'+link:o.payment_method==='PIX'&&!o.paid?'Consulte o balcão sobre o Pix.':'',
+        link?'🔑 *Chave Pix:* '+key+'\n*Copiar chave ou Pix Copia e Cola*\n'+link:o.paid?'':instruction,
         o.origin==='Delivery'?'🔐 *Código de entrega: '+o.delivery_token+'*\nInforme somente ao receber seu pedido.':'',
         '📍 *Acompanhe seu pedido*\n'+track
       ].filter(Boolean).join('\n\n')}
