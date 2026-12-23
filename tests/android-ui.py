@@ -194,7 +194,7 @@ with sync_playwright() as w:
  print('OK Balcão: caixa em aberto, repasse parcial e saldo')
  p.get_by_role('button',name='Cozinha',exact=True).click()
  kitchen=p.get_by_label('Fila da cozinha')
- kitchen.get_by_text('Nenhuma comanda em preparo neste filtro.').wait_for()
+ kitchen.get_by_text('Novos',exact=False).first.wait_for()
  for number,origin,age in [(131,'Delivery',36),(132,'Mesa 01',65)]:
   publish('orders',dict(id=number,origin=origin,accepted_at=ago(age),status='Em Preparação',date_time='13:00',client_name='Cliente privado',delivery_token='4822',items=[dict(id=1,name='Combo da casa',quantity=2,price=23,notes='Sem cebola',comboDetails=dict(fries=True,drinkName='Suco de manga'),addons=[dict(name='Bacon',quantity=1,price=3)])],total=52),'INSERT')
  kitchen.get_by_text('Urgente',exact=True).wait_for()
@@ -203,11 +203,7 @@ with sync_playwright() as w:
  kitchen.get_by_role('button',name='Mesa · 1').click()
  assert kitchen.locator('article').count()==1
  for detail in ['Sem cebola','Suco de manga','Bacon']:assert detail in kitchen.inner_text()
- with p.expect_response(lambda r:'/orders?' in r.url and r.request.method=='PATCH'):
-  kitchen.get_by_text('Marcar como pronto').click()
- kitchen.get_by_text('Nenhuma comanda em preparo neste filtro.').wait_for()
- url,change=calls[-1]
- assert 'id=eq.132' in url and 'status=eq.Em' in url and 'is_refunded=eq.false' in url
- assert change['status']=='Pronto' and set(change)=={'status','updated_at'}
- print('OK cozinha, prioridades, privacidade, filtros, adicionais e conclusão')
+ assert not kitchen.get_by_text('Marcar como pronto').count()
+ assert not kitchen.locator('article button').count()
+ print('OK cozinha somente leitura, prioridades, privacidade e filtros')
  b.close()

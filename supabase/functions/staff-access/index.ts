@@ -31,7 +31,7 @@ Deno.serve(async req => {
       if (user.email !== username+'@staff.megusta.invalid') return invalid()
     } else if (action !== 'create') return invalid()
     if (typeof username !== 'string' || !/^[a-z0-9][a-z0-9_-]{2,31}$/.test(username) ||
-        username === 'megusta' || !['balcao','entregador'].includes(role) ||
+        username === 'megusta' || !['balcao','entregador','cozinha'].includes(role) ||
         typeof name !== 'string' || !name.trim() || name.length > 100 ||
         typeof phone !== 'string' || phone.length > 30 || typeof password !== 'string' ||
         ((action === 'create' || password) && (password.length < 10 || new TextEncoder().encode(password).length > 72))) return invalid()

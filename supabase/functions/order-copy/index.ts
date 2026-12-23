@@ -95,7 +95,7 @@ Deno.serve(async req=>{
         : String(id)
       const ticket=id+'.'+(Date.now()+86400000)
       const link=pix ? site+'/pix.html#'+ticket+'.'+await pixSignature(ticket) : ''
-      const track=site+'/cardapio/?track='+id
+      const track=site+'/cardapio/?track='+id+(o.tracking_key?'#pedido='+o.tracking_key:'')
       const cash=Number(o.amount_received)
       const instruction=o.paid ? 'Pagamento recebido'
         : o.payment_method==='Dinheiro' ? (cash>Number(o.total)

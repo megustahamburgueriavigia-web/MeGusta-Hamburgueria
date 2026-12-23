@@ -51,6 +51,13 @@ export const ClientMenu: React.FC<ClientMenuProps> = ({
   const qr = new URLSearchParams(location.search).get('table')
   const tableOrigin = qr && /^[0-9]{1,4}$/.test(qr) ? 'Mesa '+qr : null
   const cartKey=tableOrigin?'clientCart:'+tableOrigin:'clientCart'
+  function navigate(tab:'menu'|'orders'){
+    setLastSubmittedOrder(null)
+    setIsCartModalOpen(false)
+    setActiveTab(tab)
+    if(tab==='menu'){setSearchTerm('');setSelectedCategory('todas')}
+    requestAnimationFrame(()=>document.getElementById(tab==='menu'?'cardapio-itens-anchor':'order-tracker')?.scrollIntoView({block:'start'}))
+  }
   const [activeTab, setActiveTab] = useState<'menu' | 'orders'>('menu');
   const strip = React.useRef<HTMLDivElement>(null);
   const [edges, setEdges] = useState({left:false, right:false});
@@ -89,8 +96,8 @@ export const ClientMenu: React.FC<ClientMenuProps> = ({
   }, [myOrderIds]);
 
   useEffect(() => {
-    const handleOpenOrders = () => {if(!tableOrigin) setActiveTab('orders')};
-    const handleOpenMenu = () => setActiveTab('menu');
+    const handleOpenOrders = () => {if(!tableOrigin) navigate('orders')};
+    const handleOpenMenu = () => navigate('menu');
     window.addEventListener('megusta:open-my-orders', handleOpenOrders);
     window.addEventListener('megusta:open-menu', handleOpenMenu);
     return () => {
@@ -111,19 +118,17 @@ export const ClientMenu: React.FC<ClientMenuProps> = ({
 
     const trackId = params.get('track');
     if (trackId && !tableOrigin) {
-      const orderId = parseInt(trackId, 10);
-      if (!isNaN(orderId)) {
-        setMyOrderIds(prev => {
-          if (!prev.includes(orderId)) {
-            return [...prev, orderId];
-          }
-          return prev;
-        });
-        setActiveTab('orders');
+      const orderId = Number(trackId)
+      if (Number.isSafeInteger(orderId) && orderId>3) {
+        const key=new URLSearchParams(location.hash.slice(1)).get('pedido')
+        if(key && /^[0-9a-f-]{36}$/i.test(key)) localStorage.setItem('mg:track:'+orderId,key)
+        setMyOrderIds(prev=>[orderId,...prev.filter(id=>id!==orderId)].slice(0,30))
+        navigate('orders');
         
         // Optional: Clean up URL without reloading
         const url = new URL(window.location.href);
         url.searchParams.delete('track');
+        if(key) url.hash=''
         window.history.replaceState({}, '', url);
       }
     }
@@ -437,7 +442,7 @@ export const ClientMenu: React.FC<ClientMenuProps> = ({
             </span>
             {activeOrdersCount > 0 && (
               <button
-                onClick={() => setActiveTab('orders')}
+                onClick={() => navigate('orders')}
                 className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 hover:bg-emerald-500/20 transition cursor-pointer"
               >
                 <span>📦 Acompanhar ({activeOrdersCount})</span>
@@ -452,14 +457,15 @@ export const ClientMenu: React.FC<ClientMenuProps> = ({
           </p>
         </div>
       </div>
-      <div hidden={activeTab !== 'orders'}>
+      <div id="order-tracker" className="scroll-mt-24" hidden={activeTab !== 'orders'}>
         <ClientOrders
           myOrderIds={myOrderIds}
-          onGoToMenu={() => setActiveTab('menu')}
+          onGoToMenu={() => navigate('menu')}
           onAddTrackedOrderId={(newId) => {
             setMyOrderIds((prev) => (prev.includes(newId) ? prev : [newId, ...prev]));
           }}
           onRemoveTrackedOrderId={(deliveredId) => {
+            localStorage.removeItem('mg:track:'+deliveredId)
             setLastSubmittedOrder(prev=>prev?.id===deliveredId ? null : prev);
             setMyOrderIds((prev) => prev.filter((id) => id !== deliveredId));
           }}
@@ -467,7 +473,7 @@ export const ClientMenu: React.FC<ClientMenuProps> = ({
       </div></>}
       {activeTab === 'menu' && (
         <>
-        <div id="cardapio-itens-anchor" className="w-full max-w-5xl mx-auto space-y-6">
+        <div id="cardapio-itens-anchor" className="scroll-mt-24 w-full max-w-5xl mx-auto space-y-6">
 
         {/* Left Column: Menu Products & Category Filters */}
         <div className="space-y-6">
@@ -695,7 +701,11 @@ export const ClientMenu: React.FC<ClientMenuProps> = ({
               </div>
             </div>
             <div className="pt-4 overflow-y-auto">
-{cart.length === 0 ? (
+{!tableOrigin && <button type="button" onClick={()=>navigate('orders')}
+              className="mb-4 w-full rounded-xl border border-amber-400/40 p-3 text-sm font-bold text-amber-300">
+              Acompanhar meus pedidos{activeOrdersCount ? ' ('+activeOrdersCount+')' : ''}
+            </button>}
+            {cart.length === 0 ? (
               <div className="py-12 text-center text-neutral-500 space-y-2">
                 <span className="text-4xl block">🛒</span>
                 <p className="text-xs font-black uppercase tracking-wider text-neutral-400">Seu carrinho está vazio</p>
@@ -1046,7 +1056,7 @@ export const ClientMenu: React.FC<ClientMenuProps> = ({
           </button>
         ) : (
           <button 
-            onClick={() => setActiveTab('orders')}
+            onClick={() => navigate('orders')}
             className={`flex flex-col items-center gap-1 flex-1 ${activeTab === 'orders' ? 'text-[#fbbf24]' : 'text-neutral-500'} relative`}
           >
             <FileText className="w-5 h-5" />
@@ -1146,7 +1156,7 @@ export const ClientMenu: React.FC<ClientMenuProps> = ({
                     type="button"
                     onClick={() => {
                       setLastSubmittedOrder(null);
-                      setActiveTab('orders');
+                      navigate('orders');
                     }}
                     className="w-full bg-[#dc2626] hover:bg-red-700 text-white py-3.5 rounded-xl text-xs sm:text-sm font-black uppercase tracking-widest transition-all active:scale-95 shadow-xl flex items-center justify-center gap-2 cursor-pointer"
                   >
@@ -1155,7 +1165,7 @@ export const ClientMenu: React.FC<ClientMenuProps> = ({
 
                   <button
                     type="button"
-                    onClick={() => setLastSubmittedOrder(null)}
+                    onClick={() => navigate('menu')}
                     className="w-full bg-neutral-900 hover:bg-neutral-800 text-neutral-300 hover:text-white py-3 rounded-xl text-xs font-bold uppercase tracking-widest transition-all border border-neutral-800 cursor-pointer"
                   >
                     Fazer Outro Pedido

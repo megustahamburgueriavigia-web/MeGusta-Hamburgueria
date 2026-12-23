@@ -95,6 +95,8 @@ export interface Order {
   isRefunded?: boolean;
   entregadorId?: string;
   deliveryToken?: string;
+  trackingKey?: string;
+  statusOnly?: boolean;
   paid?: boolean;
   protocol?: string;
   acceptedAt?: string;
@@ -130,7 +132,7 @@ export interface Table {
   billRequestedAt?: string;
 }
 
-export type UserRole = 'master' | 'balcao' | 'entregador';
+export type UserRole = 'master' | 'balcao' | 'entregador' | 'cozinha';
 
 export interface User {
   username: string;

@@ -1,6 +1,6 @@
 import {printArrival} from './lib/arrivalPrint'
 import {printIncomingOrder} from './lib/printer'
-import Kitchen from './components/Kitchen'
+import Kitchen,{KitchenScreen} from './components/Kitchen'
 import Operations from './components/Operations'
 import {counterAlertsEnabled,nextAlert,pendingChanged} from './lib/orderAlerts'
 import {labelOrders} from './lib/customerHistory'
@@ -79,6 +79,7 @@ const EntregasPanel = React.lazy(() => import('./components/entregas/EntregasPan
 const PrinterConfigPanel = React.lazy(() => import('./components/admin/PrinterConfigPanel').then(m => ({default:m.PrinterConfigPanel})));
 
 function getDefaultViewForUser(user: User | null): string {
+  if (user?.role === 'cozinha') return 'kitchen';
   if (user?.role === 'entregador') return 'entregador-dashboard';
   if (user?.role === 'master') return 'admin-dashboard';
   if (user?.role === 'balcao') return 'balcao-dashboard';
@@ -230,7 +231,7 @@ export default function App() {
       setCategories(categories);
       setIsStoreOpen(open);
     });
-    if (!currentUser) return;
+    if (!currentUser || currentUser.role==='cozinha') return;
 
     setOrdersLive(false)
     setLastSync(0)
@@ -417,7 +418,7 @@ export default function App() {
         profile={id:user.id,name:'Me Gusta',username:'megusta',role:'master'}
       } else if (user.app_metadata.megusta_staff) {
         const {data} = await db!.from('app_users').select('id,name,username,phone,role').eq('id',user.id).maybeSingle()
-        if (data && ['balcao','entregador'].includes(data.role)) profile=data
+        if (data && ['balcao','entregador','cozinha'].includes(data.role)) profile=data
       }
       if(active && profile){
         startRoute(profile)
@@ -679,6 +680,7 @@ export default function App() {
 
   // Rota separada de Login & Gestão (/painel, /admin, /login)
   if (restoring) return <p role="status">Restaurando acesso…</p>
+  if (isStaffRoute && currentUser?.role==='cozinha') return <KitchenScreen logout={handleLogout}/>
   if (isStaffRoute && !currentUser) {
     return (
       <StaffLoginPage

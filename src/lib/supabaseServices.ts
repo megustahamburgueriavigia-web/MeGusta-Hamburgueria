@@ -66,6 +66,7 @@ export function fromOrderRow(row: any): Order {
     isRefunded: Boolean(row.is_refunded),
     entregadorId: row.entregador_id ?? undefined,
     deliveryToken: row.delivery_token ?? undefined,
+    trackingKey: row.tracking_key,
     paid: Boolean(row.paid),
     pixPayload: row.pix_payload,
     protocol: row.protocol ?? undefined,
@@ -772,10 +773,21 @@ export function subscribeMyOrdersSupabase(
   return refreshVisible(async signal => {
     const {data,error}=await supabase!.rpc('customer_orders',{ids:safeIds.slice(0,30),device:actualToken}).abortSignal(signal);
     if (error || !data) throw error;
-    const next=JSON.stringify(data);
+    const rows=[...data]
+    const shared=await Promise.all(safeIds.slice(0,30).filter(id=>!rows.some(o=>o.id===id)).map(async id=>{
+      const key=localStorage.getItem('mg:track:'+id)
+      if(!key) return
+      const result=await supabase!.rpc('linked_order_status',{p_id:id,p_key:key}).abortSignal(signal)
+      if(result.error) throw result.error
+      if(result.data?.id===id) return {...result.data,status_only:true}
+    }))
+    rows.push(...shared.filter(Boolean))
+    rows.sort((a,b)=>safeIds.indexOf(a.id)-safeIds.indexOf(b.id))
+    const next=JSON.stringify(rows);
     if (!signal.aborted && previous!==next) {
-      const orders=await Promise.all(data.map(async(row:any)=>{
+      const orders=await Promise.all(rows.map(async(row:any)=>{
         const o=fromOrderRow(row)
+        if(row.status_only) o.statusOnly=true
         if(actualToken && !o.deliveryToken && o.origin==='Delivery' && row.delivery_details?.tokenVersion===1 &&
           ['Em Preparação','Pronto','Saiu para Entrega'].includes(o.status))
           o.deliveryToken=await deviceDeliveryToken(o.id,actualToken)
@@ -783,7 +795,7 @@ export function subscribeMyOrdersSupabase(
       }))
       if(!signal.aborted){previous=next;actualCallback?.(orders)}
     }
-    return data.some((row:Order)=>!['Finalizado','Cancelado','Arquivado'].includes(row.status)) ? 5000 : 60000;
+    return rows.some((row:Order)=>!['Finalizado','Cancelado','Arquivado'].includes(row.status)) ? 5000 : 60000;
   });
 }
 

@@ -58,12 +58,14 @@ export const UserManagement: React.FC<UserManagementProps> = ({ users, onSaveUse
 
   const roleColors: Record<string, string> = {
     master: 'bg-red-900/40 text-red-400 border-red-800',
+    cozinha: 'bg-amber-900/40 text-amber-300 border-amber-800',
     balcao: 'bg-blue-900/40 text-blue-400 border-blue-800',
     entregador: 'bg-green-900/40 text-green-400 border-green-800',
   };
 
   const roleNames: Record<string, string> = {
     master: 'Admin',
+    cozinha: 'Cozinha',
     balcao: 'Balcão',
     entregador: 'Entregador',
   };
@@ -235,6 +237,7 @@ export const UserManagement: React.FC<UserManagementProps> = ({ users, onSaveUse
                   className="w-full bg-neutral-950 border border-neutral-800 rounded-xl px-4 py-3 text-sm text-white focus:outline-none focus:border-red-500 transition-colors appearance-none"
                 >
                   <option value="entregador">Entregador (App Entregas)</option>
+                  <option value="cozinha">Cozinha (somente visualização)</option>
                   <option value="balcao">Balcão (Caixa / Pedidos)</option>
 
                 </select>

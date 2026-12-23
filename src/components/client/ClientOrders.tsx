@@ -78,6 +78,7 @@ export const ClientOrders: React.FC<ClientOrdersProps> = ({
         onRemoveTrackedOrderId?.(order.id)
         setCancelingOrder(prev=>prev?.id===order.id ? null : prev)
       }
+      if(exclusivelyMyOrders.length) setSearchError('')
       setMyOrders(open)
       if (!open.length && exclusivelyMyOrders.length) onGoToMenu?.()
       setLoading(false);
@@ -202,6 +203,7 @@ export const ClientOrders: React.FC<ClientOrdersProps> = ({
       )}
 
       {/* When user has no tracked orders yet */}
+      <button type="button" onClick={onGoToMenu} className="w-full rounded-xl bg-amber-400 text-black py-3 font-bold">Fazer outro pedido</button>
       {!loading && myOrders.length === 0 && (
         <div className="bg-[#141414] border border-neutral-800 rounded-3xl p-8 text-center space-y-5 shadow-2xl">
           <div className="w-16 h-16 bg-neutral-900 rounded-2xl flex items-center justify-center mx-auto text-amber-400 border border-neutral-800">
@@ -210,10 +212,10 @@ export const ClientOrders: React.FC<ClientOrdersProps> = ({
 
           <div className="space-y-1.5 max-w-md mx-auto">
             <h3 className="text-base font-black text-white uppercase">
-              Nenhum pedido em andamento no momento
+              {safeOrderIds.length?'Pedido indisponível neste navegador':'Nenhum pedido em andamento no momento'}
             </h3>
             <p className="text-xs text-neutral-400 leading-relaxed">
-              Seus pedidos anteriores foram entregues e concluídos com sucesso! Quando você fizer um novo pedido no cardápio, poderá acompanhá-lo aqui em tempo real.
+              {safeOrderIds.length?'Abra o link mais recente recebido pelo WhatsApp ou volte ao navegador da compra.':'Quando fizer um pedido, acompanhe o andamento aqui.'}
             </p>
           </div>
 
@@ -267,6 +269,11 @@ export const ClientOrders: React.FC<ClientOrdersProps> = ({
         <div className="space-y-6">
           {myOrders.map((order) => {
             const { step } = getStepStatus(order);
+            if(order.statusOnly) return <article key={order.id} className="bg-neutral-900 rounded-2xl p-5 border border-amber-400/40">
+              <h3 className="font-bold">Pedido #{padOrderId(order.id)} · {order.origin}</h3>
+              <p role="status" className="text-2xl font-black text-amber-400 my-3">{order.status==='Novo'?'Pedido recebido':order.status}</p>
+              <p className="text-sm text-neutral-300">Atualização automática. Para ver dados pessoais ou cancelar, abra o pedido no navegador usado na compra.</p>
+            </article>
             const isCancelled = order.status === 'Cancelado';
 
             return (

@@ -314,7 +314,7 @@ export const BalcaoDashboard: React.FC<BalcaoDashboardProps> = ({
       }
     }
     
-    const trackUrl = `${publicOrigin}/cardapio/?track=${order.id}`;
+    const trackUrl = `${publicOrigin}/cardapio/?track=${order.id}${order.trackingKey ? "#pedido="+order.trackingKey : ""}`;
     if (!message.includes('Acompanhe seu pedido')) {
       message += `\n\n📍 *Acompanhe seu pedido em tempo real:* \n${trackUrl}`;
     }

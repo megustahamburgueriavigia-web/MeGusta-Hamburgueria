@@ -47,7 +47,7 @@ export const StaffLoginPage: React.FC<StaffLoginPageProps> = ({
       if (!user.app_metadata.megusta_staff) throw Error();
       const {data} = await supabase.from('app_users').select('id,name,username,phone,role')
         .eq('id',user.id).eq('username',login).single();
-      if (!data || !['balcao','entregador'].includes(data.role)) throw Error();
+      if (!data || !['balcao','entregador','cozinha'].includes(data.role)) throw Error();
       onLoginSuccess(data);
     } catch {
       await supabase.auth.signOut({scope:'local'}).catch(() => {});
