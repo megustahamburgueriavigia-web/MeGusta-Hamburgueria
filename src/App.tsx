@@ -1,3 +1,4 @@
+import ReceiptPrompt from './components/balcao/ReceiptPrompt'
 import {printArrival} from './lib/arrivalPrint'
 import {printIncomingOrder} from './lib/printer'
 import Kitchen,{KitchenScreen} from './components/Kitchen'
@@ -727,6 +728,7 @@ export default function App() {
       {/* Main View Container */}
       <main className="flex-grow max-w-7xl w-full mx-auto px-3.5 py-4 sm:p-6 lg:p-8 overflow-x-hidden">
         {isStaffView && currentUser && ["master","balcao"].includes(currentUser.role) && <>
+          <ReceiptPrompt/>
           <div hidden={activeStaffView==='kitchen'}><Operations orders={orders} drivers={entregadores} sound={counterAlerts}/></div>
           {activeStaffView==='kitchen' && <Kitchen orders={orders} online={online}/>}
         </>}

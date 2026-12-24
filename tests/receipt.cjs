@@ -1,6 +1,6 @@
 const fs=require('node:fs'), assert=require('node:assert/strict')
 const ts=require(process.cwd()+'/node_modules/typescript')
-let fn, captured, sent, payload, offline=false
+let fn, captured, sent, payload, offline=false,configured=true
 const o={tracking_key:'01010101-0101-4101-8101-010101010101',origin:'Delivery',delivery_token:'4567',id:202612190001,items:[{quantity:2,name:'Produto',notes:'Sem cebola',price:32,comboDetails:{drinkName:'Suco de Manga'}}],total:67,delivery_details:{deliveryFee:3,whatsappConsent:true,phone:'91900000000'},payment_method:'PIX',paid:false}
 const db={auth:{getUser:async()=>({data:{user:{app_metadata:{megusta_role:'master'}}}})},from(t){this.t=t;return this},update(x){if(x.pix_payload)payload=x.pix_payload;return this},in(){return this},eq(){return this},is(){return this},select(){return this},async single(){return {data:this.t==='settings'?{value:{chave:'+5591993459654',nome:'ME GUSTA'}}:o}}}
 const fake=async(url,req)=>{
@@ -11,7 +11,7 @@ const fake=async(url,req)=>{
  throw Error('unknown')
 }
 const code=fs.readFileSync('supabase/functions/_shared/pix.ts','utf8').replace('export ','')+'\n'+fs.readFileSync('supabase/functions/order-copy/index.ts','utf8').replace(/^import.*$/gm,'')
-new Function('Deno','fetch','createClient',ts.transpile(code,{target:ts.ScriptTarget.ES2022}))({serve:f=>fn=f,env:{get:k=>k==='WHATSAPP_PHONE_NUMBER_ID'?'123':'test'}},fake,()=>db)
+new Function('Deno','fetch','createClient',ts.transpile(code,{target:ts.ScriptTarget.ES2022}))({serve:f=>fn=f,env:{get:k=>!configured&&k.startsWith('WHATSAPP')?undefined:k==='WHATSAPP_PHONE_NUMBER_ID'?'123':'test'}},fake,()=>db)
 ;(async()=>{
 const diagnostic=await fn(new Request('https://test.invalid',{method:'POST',headers:{Authorization:'Bearer test'},body:JSON.stringify({action:'check-whatsapp'})}))
 assert.match((await diagnostic.json()).message,/Número reconhecido/)
@@ -52,6 +52,21 @@ const fallback=await fn(new Request('https://test.invalid',{method:'POST',header
 const failed=await fallback.json()
 assert.match(failed.manual.text,/30 a 40 minutos/)
 assert.equal(failed.copyStatus,'uncertain')
+offline=false
+sent=null
+for(const method of ['PIX','Dinheiro','Cartão de Débito','Cartão de Crédito']){
+ o.payment_method=method
+ for(const preview of [false,true]){
+  configured=preview
+  const res=await fn(new Request('https://test.invalid',{method:'POST',headers:{Authorization:'Bearer test'},body:JSON.stringify({id:o.id,action:preview?'manual-copy':undefined})}))
+  const {manual,copyStatus}=await res.json()
+  assert.equal(copyStatus,'manual')
+  assert.equal(manual.phone,'5591900000000')
+  assert.ok(manual.text.includes(method)&&manual.text.includes('R$ 67,00')&&manual.text.includes('4567'))
+  assert.match(manual.text,method==='PIX'?/pix.html#/:method==='Dinheiro'?/Troco: R\$ 33,00/:/Levar a maquininha/)
+  assert.equal(sent,null)
+ }
+}
 o.delivery_details.whatsappConsent=false
 sent=null
 const skipped=await fn(new Request('https://test.invalid',{method:'POST',headers:{Authorization:'Bearer test'},body:JSON.stringify({id:o.id})}))

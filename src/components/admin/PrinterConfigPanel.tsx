@@ -650,7 +650,7 @@ export const PrinterConfigPanel: React.FC = () => {
                 ⚡ Impressão automática na chegada
               </strong>
               <p className="text-xs text-neutral-400 mt-0.5">
-                O Balcão envia a comanda à impressora quando o pedido chega. Ao aceitar, a via segue para o WhatsApp do cliente.
+                O Balcão envia a comanda à impressora quando o pedido chega. Ao aceitar, confira o envio da via no WhatsApp.
               </p>
             </div>
           </div>

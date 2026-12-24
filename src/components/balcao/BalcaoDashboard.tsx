@@ -6,7 +6,7 @@ import {generatePixPayload} from '../../lib/pix'
 import {publicOrigin} from '../../lib/publicOrigin'
 import {supabase} from '../../lib/supabase'
 import {tableBalance, tableLedger} from '../../lib/tableOrders'
-import {acceptOrder} from '../../lib/orderAcceptance';
+import {acceptOrder,reopenReceipt} from '../../lib/orderAcceptance';
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { Category, Order, OrderStatus, Product, PixConfig, Entregador, Table, PaymentMethod } from '../../types';
 import {
@@ -439,6 +439,8 @@ export const BalcaoDashboard: React.FC<BalcaoDashboardProps> = ({
   function orderActions(order: Order) {
     if (!['Em Preparação','Pronto','Saiu para Entrega'].includes(order.status)) return null
     return <div className="flex flex-wrap gap-2 text-xs font-bold" onClick={event=>event.stopPropagation()}>
+      {order.deliveryDetails?.whatsappConsent && (order.clientPhone||order.deliveryDetails.phone) &&
+        <button type="button" className="rounded-lg bg-emerald-700 text-white p-3" onClick={()=>void reopenReceipt(order)}>Via no WhatsApp</button>}
       {order.paymentMethod==='PIX' && !order.origin.startsWith('Mesa ') && (order.paid ?
         <span className="p-2 text-emerald-400">Pix pago</span> :
         <button type="button" className="rounded-lg bg-emerald-900 text-white p-3" onClick={async()=>{

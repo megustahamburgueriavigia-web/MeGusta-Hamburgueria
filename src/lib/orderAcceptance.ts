@@ -6,28 +6,50 @@ import {fromOrderRow} from './supabaseServices'
 
 import type {Order} from '../types'
 
-export async function issueReceipt(order:Order) {
-  recordCopy(order.id,"pending")
-  const copy = supabase!.functions.invoke('order-copy',{body:{id:order.id}})
-    .then(({error,data})=>error ? {message:'Confira a via do cliente. Envio não confirmado.'} : data)
-    .catch(()=> ({message:'Envio não confirmado. Confira a conexão.'}))
-    .then(result=>{
-      recordCopy(order.id,result?.copyStatus||'uncertain')
-      return result
-    })
-
-  const result=await copy
-  const notice = [result?.message].filter(Boolean)
-  if(result?.manual && /^55[1-9]\d{9,10}$/.test(result.manual.phone)) {
-    if(confirm('Pedido aceito. '+notice.join(' ')+' Abrir a via no WhatsApp para enviar manualmente?')){
-      const link='https://wa.me/'+result.manual.phone+'?text='+encodeURIComponent(result.manual.text)
-      if(location.hostname==='appassets.androidplatform.net') location.href=link
-      else window.open(link,'_blank','noopener,noreferrer')
+const android=location.hostname==='appassets.androidplatform.net'
+function openDraft(order:Order){
+  if(android || !order.deliveryDetails?.whatsappConsent || !(order.clientPhone||order.deliveryDetails.phone))return null
+  try{
+    const tab=window.open('about:blank','_blank')
+    if(tab){
+      tab.opener=null
+      tab.document.title='Me Gusta • WhatsApp'
+      tab.document.body.textContent='Preparando a via do pedido para o WhatsApp…'
     }
-  } else if (notice.length) alert('Pedido aceito. '+notice.join(' '))
+    return tab
+  }catch{return null}
+}
+
+export async function issueReceipt(order:Order,tab:Window|null=null,manualOnly=false) {
+  if(!manualOnly)recordCopy(order.id,'pending')
+  const result=await supabase!.functions.invoke('order-copy',{body:{id:order.id,...(manualOnly?{action:'manual-copy'}:{})}})
+    .then(({error,data})=>error ? null : data).catch(()=>null)
+  if(!manualOnly)recordCopy(order.id,result?.copyStatus||'uncertain')
+  const manual=result?.manual
+  if(manual && /^55[1-9]\d{9,10}$/.test(manual.phone) && manual.text){
+    const url='https://wa.me/'+manual.phone+'?text='+encodeURIComponent(manual.text)
+    if(result.copyStatus==='manual' && !result.message){
+      if(android){location.href=url;return}
+      if(tab && !tab.closed){
+        try{tab.location.replace(url);return}catch{}
+      }
+    }
+    tab?.close()
+    window.dispatchEvent(new CustomEvent('mg:receipt-ready',{detail:{id:order.id,url,message:result.message}}))
+    return
+  }
+  tab?.close()
+  if(!result) alert('Via sem confirmação. Confira o WhatsApp e use “Via no WhatsApp” no pedido para recuperar a mensagem.')
+  else if(result.message) alert(result.message)
+}
+
+export function reopenReceipt(order:Order){
+  return issueReceipt(order,openDraft(order),true)
 }
 
 export async function acceptOrder(order:Order,paid:boolean) {
+  const tab=openDraft(order)
+  try {
   await pendingReservation(order.id)
   const {data,error} = await supabase!.from('orders')
     .update({status:'Em Preparação',paid,
@@ -39,8 +61,13 @@ export async function acceptOrder(order:Order,paid:boolean) {
     .eq('id',order.id).eq('status','Novo').eq('total',order.total).eq('paid',!!order.paid)
     .select().maybeSingle()
   if (error || !data) {
+    tab?.close()
     alert('Pedido alterado ou conexão indisponível. Confira a esteira antes de reimprimir.')
     return
   }
-  await issueReceipt({...fromOrderRow(data),customerLabel:order.customerLabel})
+  await issueReceipt({...fromOrderRow(data),customerLabel:order.customerLabel},tab)
+  }catch{
+    tab?.close()
+    alert('Verifique o status do pedido e a via do WhatsApp antes de repetir.')
+  }
 }

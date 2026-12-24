@@ -1,6 +1,7 @@
 import {generatePixPayload} from '../_shared/pix.ts'
 import {createClient} from 'npm:@supabase/supabase-js@2.120.1'
 const env = (key:string) => Deno.env.get(key)
+console.info('receipt-config', JSON.stringify({tokenSet:!!env('WHATSAPP_ACCESS_TOKEN'),senderSet:!!env('WHATSAPP_PHONE_NUMBER_ID'),templateSet:!!env('WHATSAPP_TEMPLATE')}))
 const headers = {'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization, apikey, content-type, x-client-info','Access-Control-Allow-Methods':'POST, OPTIONS'}
 const reply = (status:number,message:string) => Response.json({message},{status,headers})
 const reais = (v:number) => 'R$ '+Number(v).toFixed(2).replace('.',',')
@@ -57,9 +58,13 @@ Deno.serve(async req=>{
       }catch{return reply(200,'A Meta não respondeu. Tente novamente.')}
     }
     if(!Number.isSafeInteger(id)) return reply(400,'Pedido inválido')
-    const {data:o}=await db.from('orders').update({receipt_claimed_at:new Date().toISOString()})
+    const preview=action==='manual-copy'
+    const {data:o}=preview
+      ? await db.from('orders').select('*').eq('id',id).eq('is_refunded',false)
+        .in('status',['Em Preparação','Pronto','Saiu para Entrega']).single()
+      : await db.from('orders').update({receipt_claimed_at:new Date().toISOString()})
       .eq('id',id).eq('status','Em Preparação').is('receipt_claimed_at',null).select().single()
-    if(!o) return reply(409,'Pedido já processado ou indisponível')
+    if(!o || o.is_refunded) return reply(409,'Pedido já processado ou indisponível')
     const notes:string[]=[]
     let manual: {phone:string,text:string}|undefined
     let pix='', key=''
@@ -70,7 +75,8 @@ Deno.serve(async req=>{
         const {chave,nome}=setting?.value||{}
         if(!chave?.trim() || !nome?.trim()) throw Error()
         const code=generatePixPayload(chave,nome,'VIGIA',Number(o.total),String(id))
-        const {error}=await db.from('orders').update({pix_payload:code})
+        if(preview && o.pix_payload && o.pix_payload!==code) throw Error()
+        const {error}=preview && o.pix_payload===code ? {error:null} : await db.from('orders').update({pix_payload:code})
           .eq('id',id).eq('paid',false).eq('total',o.total).in('status',['Em Preparação','Pronto','Saiu para Entrega']).select('id').single()
         if(error) throw Error()
         pix=code
@@ -80,7 +86,7 @@ Deno.serve(async req=>{
     const token=env('WHATSAPP_ACCESS_TOKEN'), sender=env('WHATSAPP_PHONE_NUMBER_ID')
     let copyStatus="skipped"
     const phone=String(o.client_phone||info.phone||'').replace(/\D/g,'')
-    if(!phone) return Response.json({message:notes.join(' '),copyStatus},{headers})
+    if(!phone) return Response.json({message:'Pedido sem telefone para WhatsApp.',copyStatus},{headers})
     if(!info.whatsappConsent || !/^(55)?[1-9]\d{9,10}$/.test(phone)) notes.push('Sem autorização ou número para WhatsApp.')
     else try {
       const summary='Preparo médio de 30 a 40 minutos após o aceite. • '+o.items.map((item:any)=>{
@@ -112,14 +118,19 @@ Deno.serve(async req=>{
         o.origin==='Delivery'?'🔐 *Código de entrega: '+o.delivery_token+'*\nInforme somente ao receber seu pedido.':'',
         '📍 *Acompanhe seu pedido*\n'+track
       ].filter(Boolean).join('\n\n')}
-      if(!token || !sender) throw Error()
+      if(preview || !token || !sender) return Response.json({manual,copyStatus:'manual',
+        message:notes.join(' ')},{headers})
       const res=await fetch('https://graph.facebook.com/v24.0/'+sender+'/messages',{
         method:'POST',signal:AbortSignal.timeout(12000),
         headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
         body:JSON.stringify({messaging_product:'whatsapp',to:phone.length<=11?'55'+phone:phone,type:'template',
           template:{name:env('WHATSAPP_TEMPLATE')||'megusta_pedido_aceito',language:{code:'pt_BR'},components:[{type:'body',parameters}]}})
       })
-      if(!res.ok || !(await res.json()).messages?.[0]?.id) throw Error()
+      const response=await res.json()
+      if(!res.ok || !response.messages?.[0]?.id){
+        if(Number.isInteger(response.error?.code)) notes.push('Meta • erro '+response.error.code+'.')
+        throw Error()
+      }
       copyStatus="accepted"
       manual=undefined
     } catch {

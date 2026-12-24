@@ -2,7 +2,7 @@ const key='mg:copies:v1'
 export const copyStates={
   pending:'Aguardando resposta',
   accepted:'Aceita pela API do WhatsApp',
-  manual:'Envio manual necessário',
+  manual:'Envio manual · confirme no WhatsApp',
   skipped:'Sem autorização ou telefone válido',
   uncertain:'Sem confirmação. Confira antes de reenviar'
 }
