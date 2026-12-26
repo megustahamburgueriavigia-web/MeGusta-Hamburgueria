@@ -6,6 +6,7 @@ key=str(uuid4())
 item=dict(id=1,name='Cola',category='Bebidas',status='Disponível',price=5,description='Teste',image='/icon-180.png',addons=[])
 order=dict(id=20261222000123,origin='Retirada no Balcão',date_time='17:00',client_name='Teste',status='Em Preparação',items=[dict(item,quantity=1)],payment_method='PIX',total=5,paid=False)
 owner=None
+attempts=[]
 def route(r):
     global owner
     u=r.request.url
@@ -15,6 +16,8 @@ def route(r):
     data=[]
     if 'menu_snapshot' in u:data=dict(open=True,products=[item],categories=[])
     if 'submit_menu_order' in u:
+        attempts.append(r.request.post_data_json['p_order']['requestId'])
+        if len(attempts)==1:return r.fulfill(status=503,json={'message':'lost response'},headers={'access-control-allow-origin':'*'})
         owner=r.request.post_data_json['p_order']['clientDeviceToken']
         data=dict(id=order['id'],clientName='Teste',origin=order['origin'],paymentMethod='PIX',total=5)
     if 'customer_orders' in u and r.request.post_data_json['device']==owner:data=[order]
@@ -47,8 +50,19 @@ with sync_playwright() as w:
     p.get_by_placeholder('Ex: João da Silva').fill('Teste')
     p.get_by_placeholder('Ex: 91985868932').fill('91900000000')
     p.get_by_text('Concluir e Enviar Pedido',exact=False).click()
+    p.get_by_text('Envio sem confirmação',exact=False).first.wait_for(timeout=8000)
+    p.reload()
+    p.get_by_text('Carrinho',exact=True).first.click()
+    p.get_by_text('🏪 Retirada',exact=False).first.click()
+    p.get_by_placeholder('Ex: João da Silva').fill('Teste')
+    p.get_by_placeholder('Ex: 91985868932').fill('91900000000')
+    p.get_by_text('Concluir e Enviar Pedido',exact=False).click()
     p.get_by_text('Fazer Outro Pedido',exact=True).click()
     p.get_by_role('button',name='Adicionar ao Pedido',exact=True).first.wait_for()
     p.get_by_text('Pedidos',exact=True).last.click()
     p.get_by_text('Seu Pedido • Teste',exact=False).first.wait_for()
     print('OK compra, voltar ao cardápio e acompanhar')
+
+    assert len(attempts)==2 and attempts[0]==attempts[1],attempts
+    assert not p.evaluate("sessionStorage.getItem('megusta:pending-checkout:v1')")
+    print('OK mesma chave após erro e recarga')

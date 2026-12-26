@@ -4,7 +4,7 @@ export async function exportSales(
   pdf: boolean,
 ) {
   if (!pdf) {
-    const { default: write } = await import('write-excel-file')
+    const { default: write } = await import('write-excel-file/browser')
     await write(
       data.map((row) =>
         row.map((v) =>
@@ -14,10 +14,9 @@ export async function exportSales(
         ),
       ),
       {
-        fileName: name + '.xlsx',
         columns: [45, 40, 45, 27, 28, 20].map((width) => ({ width })),
       },
-    )
+    ).toFile(name + '.xlsx')
     return
   }
   const { PDFDocument, StandardFonts, rgb } = await import('pdf-lib')
