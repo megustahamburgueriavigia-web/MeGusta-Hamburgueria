@@ -37,6 +37,8 @@ with sync_playwright() as w:
         p.get_by_placeholder('Digite seu usuário').fill('megusta')
         p.get_by_placeholder('Digite sua senha').fill('mock-test-password')
         p.locator('button[type=submit]').click()
+        p.get_by_role('button',name='Balcão',exact=True).first.click()
+        p.get_by_text('Monitor de Entregas',exact=True).click()
         metrics=p.get_by_text('Desempenho das entregas',exact=True)
         metrics.click()
         p.get_by_text('Comparar todos',exact=True).wait_for(state='attached')

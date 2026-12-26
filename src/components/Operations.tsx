@@ -10,10 +10,6 @@ const average=(values:number[])=>values.length?values.reduce((a,b)=>a+b,0)/value
 
 export default function Operations({orders,drivers,sound}:Props){
   const [now,tick]=useState(Date.now)
-  const [driver,select]=useState('')
-  const [from,setFrom]=useState(()=>day(Date.now()))
-  const [until,setUntil]=useState('')
-  const [open,expand]=useState(false)
   const notified=useRef(new Map<number,number>())
   const previous=useRef(new Set<number>())
   const [notice,show]=useState('')
@@ -44,6 +40,27 @@ export default function Operations({orders,drivers,sound}:Props){
     const timer=setTimeout(()=>show(''),12000)
     return ()=>clearTimeout(timer)
   },[notice])
+  return <section className="mb-3 space-y-2 text-sm text-zinc-100">
+    {notice && <div role="status" className="rounded-xl bg-emerald-950 text-emerald-200 p-3">{notice}</div>}
+    {!!late.length && <div role="alert" className="rounded-xl border border-orange-600/60 bg-zinc-950 p-3">
+      <strong>Preparo em atraso ({late.length})</strong>
+      <div className="max-h-44 overflow-auto mt-2 space-y-1">
+        {late.map(({order:o,minutes:m})=><div key={o.id} className={'rounded-lg px-3 py-2 break-words '+(m>=60?'bg-red-900 text-white font-bold':'bg-amber-950 text-amber-200')}>
+          {m>=60?'URGENTE · ':''}{m} min · #{o.id} · {o.origin} · {o.clientName}
+          <div className="text-xs">{o.items.map(i=>i.quantity+'× '+i.name).join(' · ')}</div>
+        </div>)}
+      </div>
+    </div>}
+  </section>
+}
+
+export function DeliveryPerformance({orders,drivers}:Pick<Props,"orders"|"drivers">){
+  const [driver,select]=useState('')
+  const [from,setFrom]=useState(()=>day(Date.now()))
+  const [until,setUntil]=useState('')
+  const [open,expand]=useState(false)
+  const names=new Map(drivers.map(d=>[d.id,d.name]))
+  const name=(id:string)=>names.get(id)||'Entregador '+id.slice(-6)
   const history=useMemo(()=>open?trips(orders):[],[orders,open])
   const ids=[...new Set([...names.keys(),...history.map(t=>t.driver)])]
   const rows=history.filter(t=>(!driver||driver===t.driver)&&t.date>=from&&(!until||t.date<=until))
@@ -59,16 +76,6 @@ export default function Operations({orders,drivers,sound}:Props){
   const max=stats.reduce((m,s)=>Math.max(m,s.duration,s.gap||0),1)
   const field='block w-full min-w-0 rounded-lg bg-zinc-800 p-2 mt-1 text-white [color-scheme:dark]'
   return <section className="mb-3 space-y-2 text-sm text-zinc-100">
-    {notice && <div role="status" className="rounded-xl bg-emerald-950 text-emerald-200 p-3">{notice}</div>}
-    {!!late.length && <div role="alert" className="rounded-xl border border-orange-600/60 bg-zinc-950 p-3">
-      <strong>Preparo em atraso ({late.length})</strong>
-      <div className="max-h-44 overflow-auto mt-2 space-y-1">
-        {late.map(({order:o,minutes:m})=><div key={o.id} className={'rounded-lg px-3 py-2 break-words '+(m>=60?'bg-red-900 text-white font-bold':'bg-amber-950 text-amber-200')}>
-          {m>=60?'URGENTE · ':''}{m} min · #{o.id} · {o.origin} · {o.clientName}
-          <div className="text-xs">{o.items.map(i=>i.quantity+'× '+i.name).join(' · ')}</div>
-        </div>)}
-      </div>
-    </div>}
     <details className="rounded-xl bg-zinc-950 border border-zinc-800" onToggle={e=>expand(e.currentTarget.open)}>
       <summary className="cursor-pointer px-4 py-3 font-semibold text-amber-400">Desempenho das entregas</summary>
       {open && <div className="px-4 pb-4 space-y-3">

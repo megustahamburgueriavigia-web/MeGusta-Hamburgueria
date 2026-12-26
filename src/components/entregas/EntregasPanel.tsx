@@ -1,3 +1,4 @@
+import {DeliveryPerformance} from "../Operations"
 import {closeFromCounter} from '../../lib/confirmDelivery'
 import React, { useState, useMemo } from 'react';
 import { Order, Entregador, OrderStatus } from '../../types';
@@ -341,6 +342,8 @@ export const EntregasPanel: React.FC<EntregasPanelProps> = ({
           )}
         </div>
       </div>
+
+      <DeliveryPerformance orders={orders} drivers={entregadores}/>
 
       {/* KPI Cards / Metricas Rápidas */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
