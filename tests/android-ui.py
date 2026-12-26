@@ -154,6 +154,7 @@ with sync_playwright() as w:
  wait_for_js("window.testPrints===1")
  assert not receipts and sorted(claims)==[126,127],claims
  p.get_by_text('Aceitar Pedido',exact=True).first.wait_for()
+ assert p.get_by_role('button',name='Enviar comanda',exact=True).count()>=2
  with p.expect_response(lambda r:'/order-copy' in r.url):
   p.get_by_text('Teste 126',exact=True).locator('xpath=ancestor::*[.//button[@title="Aceitar pedido e enviar a via ao cliente"]][1]').get_by_text('Aceitar Pedido',exact=True).click()
  assert receipts==[126] and p.evaluate("testPrints")==1

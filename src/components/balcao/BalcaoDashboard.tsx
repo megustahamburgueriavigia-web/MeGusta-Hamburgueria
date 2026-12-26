@@ -6,6 +6,7 @@ import {generatePixPayload} from '../../lib/pix'
 import {publicOrigin} from '../../lib/publicOrigin'
 import {supabase} from '../../lib/supabase'
 import {tableBalance, tableLedger} from '../../lib/tableOrders'
+import {pendingReceipt} from '../../lib/pendingReceipt'
 import {acceptOrder,reopenReceipt} from '../../lib/orderAcceptance';
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { Category, Order, OrderStatus, Product, PixConfig, Entregador, Table, PaymentMethod } from '../../types';
@@ -869,7 +870,7 @@ export const BalcaoDashboard: React.FC<BalcaoDashboardProps> = ({
 
                       {/* 6. AÇÕES: ACEITE E IMPRESSÃO MANUAL */}
                       <div
-                        className="flex items-center gap-1.5 pt-1"
+                        className="flex flex-wrap items-center gap-1.5 pt-1"
                         onClick={(e) => e.stopPropagation()}
                       >
                         <button
@@ -880,6 +881,11 @@ export const BalcaoDashboard: React.FC<BalcaoDashboardProps> = ({
                         >
                           <CheckCircle2 className="w-4 h-4 stroke-[2.5]" />
                           <span>Aceitar Pedido</span>
+                        </button>
+                        <button type="button" onClick={()=>pendingReceipt(order)}
+                          title="Enviar cópia pelo WhatsApp sem aceitar o pedido"
+                          className="flex-1 rounded-xl border border-emerald-700 bg-emerald-950 px-2 py-2.5 text-xs font-bold text-emerald-200 hover:bg-emerald-900">
+                          Enviar comanda
                         </button>
 
                         <button
