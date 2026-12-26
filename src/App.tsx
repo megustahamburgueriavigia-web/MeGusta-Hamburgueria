@@ -76,7 +76,6 @@ const BalcaoDashboard = React.lazy(() => import('./components/balcao/BalcaoDashb
 const TableManagement = React.lazy(() => import('./components/tables/TableManagement').then(m => ({default:m.TableManagement})));
 const AdminDashboard = React.lazy(() => import('./components/admin/AdminDashboard').then(m => ({default:m.AdminDashboard})));
 const EntregadorDashboard = React.lazy(() => import('./components/entregador/EntregadorDashboard').then(m => ({default:m.EntregadorDashboard})));
-const EntregasPanel = React.lazy(() => import('./components/entregas/EntregasPanel').then(m => ({default:m.EntregasPanel})));
 const PrinterConfigPanel = React.lazy(() => import('./components/admin/PrinterConfigPanel').then(m => ({default:m.PrinterConfigPanel})));
 
 function getDefaultViewForUser(user: User | null): string {
@@ -764,16 +763,6 @@ export default function App() {
             onDeleteOrder={handleDeleteOrder}
             entregadores={entregadores}
             onUpdateOrders={handleUpdateOrdersList}
-          />
-        )}
-
-        {isStaffView && activeStaffView === 'entregas' && currentUser && (
-          <EntregasPanel
-            orders={orders}
-            entregadores={entregadores}
-            onUpdateOrders={handleUpdateOrdersList}
-            onUpdateOrderStatus={handleUpdateOrderStatus}
-            onNavigateToBalcao={() => setCurrentView('balcao-dashboard')}
           />
         )}
 

@@ -1545,6 +1545,7 @@ export const BalcaoDashboard: React.FC<BalcaoDashboardProps> = ({
 
       {activeTab === 'entregas' && (
         <EntregasPanel
+          onNavigateToBalcao={() => setActiveTab("esteira")}
           orders={orders}
           entregadores={entregadores}
           onUpdateOrders={onUpdateOrders}

@@ -177,6 +177,8 @@ with sync_playwright() as w:
  p.get_by_text('Entregue #128 · Ana').wait_for()
  wait_for_js('tones.includes(1047)')
  assert not p.get_by_text('Desempenho das entregas',exact=True).count()
+ assert p.get_by_text('Entregas',exact=True).count()==0
+ assert p.get_by_text('Monitor de Entregas',exact=True).count()==1
  p.get_by_text('Monitor de Entregas',exact=True).click()
  p.get_by_text('Desempenho das entregas',exact=True).click()
  p.get_by_text('Saída até entrega · 18 min').wait_for()

@@ -7,7 +7,6 @@ import {
   Bell,
   Armchair,
   Send,
-  Bike,
   Printer,
 } from 'lucide-react';
 
@@ -151,18 +150,6 @@ export const Header: React.FC<HeaderProps> = ({
                   >
                     <Armchair className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-400" />
                     <span>Mesas</span>
-                  </button>
-
-                  <button
-                    onClick={() => setCurrentView('entregas')}
-                    className={`px-3 sm:px-4 py-1.5 sm:py-2 rounded-xl text-xs sm:text-sm font-black uppercase tracking-wider transition-all flex items-center gap-1.5 cursor-pointer shadow-md shrink-0 ${
-                      currentView === 'entregas'
-                        ? 'bg-gradient-to-r from-purple-600 to-purple-700 text-white shadow-purple-950/60 ring-2 ring-purple-500/50 scale-[1.02]'
-                        : 'bg-[#181818] text-neutral-300 hover:bg-neutral-800 hover:text-white border border-neutral-700'
-                    }`}
-                  >
-                    <Bike className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-purple-400" />
-                    <span>Entregas</span>
                   </button>
 
                   <button
