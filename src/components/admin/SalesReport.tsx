@@ -1,3 +1,4 @@
+import { Management } from './Management'
 import { useState } from 'react'
 import { interval, periods, totals, type Sales } from '../../lib/sales'
 import { formatCurrency } from '../../lib/printer'
@@ -140,6 +141,14 @@ export default function SalesReport({
             <p role="alert">Confira as datas de início e fim.</p>
           ) : (
             <>
+              <div key={start + last}>
+                <Management
+                  start={start}
+                  last={last}
+                  today={today}
+                  net={t.net}
+                />
+              </div>
               <div className="grid gap-2 grid-cols-2 lg:grid-cols-6">
                 {[
                   ...metrics.map(([k, v]) => [k, money(v)]),

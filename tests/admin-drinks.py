@@ -17,6 +17,9 @@ def route(r):
     if '/functions/v1/order-copy' in u:
         assert r.request.post_data_json=={'action':'check-whatsapp'}
         data=dict(message='Verificação simulada sem envio')
+    if 'management_report' in u:
+        entry=r.request.post_data_json.get('entry')
+        data=dict(costs=[entry] if entry and entry['action']=='add' else [],history=[],backup=None)
     if '/orders?' in u:
         from datetime import datetime,timezone
         data=[dict(id=i,origin='Delivery',total=total,status='Finalizado',payment_method='PIX',items=[dict(name='Combo teste',quantity=2,price=10)],finalized_at=stamp) for i,total,stamp in [(2,20,datetime.now(timezone.utc).isoformat()),(1,90,'2020-02-02T16:00:00Z')]]
@@ -45,7 +48,16 @@ with sync_playwright() as w:
         report.get_by_text('Combo teste',exact=True).wait_for()
         assert '20,00' in p.get_by_text('Faturamento Hoje').locator('..').inner_text()
         assert report.evaluate('el=>el.scrollWidth<=el.clientWidth+1')
-        report.locator('select').select_option(label='Anual')
+        report.get_by_text('Lançar despesa',exact=True).click()
+        report.locator('[name=description]').fill('Teste energia')
+        report.locator('[name=amount]').fill('7,50')
+        report.get_by_text('Salvar despesa',exact=True).click()
+        report.get_by_text('Resultado estimado',exact=False).filter(has_text='12,50').first.wait_for()
+        report.get_by_text('Despesas do período (1)').click()
+        p.once('dialog',lambda d:d.accept())
+        report.get_by_text('Cancelar lançamento').click()
+        report.get_by_text('Despesas do período (0)').wait_for()
+        report.locator('select').first.select_option(label='Anual')
         report.locator('input').first.fill('2020-01-15')
         report.get_by_text('01/01/2020 a 31/12/2020',exact=True).wait_for()
         assert '90,00' in report.inner_text()
