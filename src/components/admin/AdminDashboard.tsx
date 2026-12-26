@@ -1,3 +1,6 @@
+import SalesReport from './SalesReport'
+import {movements} from '../../lib/sales'
+import {day} from '../../lib/operations'
 import {supabase} from '../../lib/supabase'
 import CashHandoffs from '../CashHandoffs'
 import {DrinkEditor} from '../ComboDrinks'
@@ -312,7 +315,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     }
   };
 
-  const finishedOrders = orders.filter((o) => o.status === 'Finalizado' && !o.isRefunded);
+  const [today,setToday]=useState(()=>day(Date.now()))
+  useEffect(()=>{
+    const refresh=()=>setToday(day(Date.now()))
+    const timer=setInterval(refresh,15000)
+    document.addEventListener('visibilitychange',refresh)
+    return ()=>{clearInterval(timer);document.removeEventListener('visibilitychange',refresh)}
+  },[])
+  const sales=useMemo(()=>movements(orders),[orders])
+  const finishedOrders=sales.filter(r=>r.date===today&&r.kind==='Venda').map(r=>r.o)
   const totalRevenue = finishedOrders.reduce((acc, o) => acc + o.total, 0);
   const averageTicket =
     finishedOrders.length > 0 ? totalRevenue / finishedOrders.length : 0;
@@ -839,6 +850,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             </div>
           </div>
 
+          <SalesReport all={sales} today={today}/>
           {/* Payment Methods Breakdown & Cash Flow Drawer */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="bg-neutral-900 border border-neutral-800 p-5 rounded-2xl shadow-lg space-y-3">

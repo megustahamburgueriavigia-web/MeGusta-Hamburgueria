@@ -17,6 +17,9 @@ def route(r):
     if '/functions/v1/order-copy' in u:
         assert r.request.post_data_json=={'action':'check-whatsapp'}
         data=dict(message='Verificação simulada sem envio')
+    if '/orders?' in u:
+        from datetime import datetime,timezone
+        data=[dict(id=i,origin='Delivery',total=total,status='Finalizado',payment_method='PIX',items=[dict(name='Combo teste',quantity=2,price=10)],finalized_at=stamp) for i,total,stamp in [(2,20,datetime.now(timezone.utc).isoformat()),(1,90,'2020-02-02T16:00:00Z')]]
     if '/categories?' in u:data=[dict(id=1,name='Combos'),dict(id=2,name='Bebidas')]
     if '/products' in u:
         if r.request.method=='POST':
@@ -37,6 +40,24 @@ with sync_playwright() as w:
         p.get_by_placeholder('Digite seu usuário').fill('megusta')
         p.get_by_placeholder('Digite sua senha').fill('mock-test-password')
         p.locator('button[type=submit]').click()
+        p.get_by_text('Relatório de vendas',exact=True).click()
+        report=p.locator('details').filter(has_text='Relatório de vendas')
+        report.get_by_text('Combo teste',exact=True).wait_for()
+        assert '20,00' in p.get_by_text('Faturamento Hoje').locator('..').inner_text()
+        assert report.evaluate('el=>el.scrollWidth<=el.clientWidth+1')
+        report.locator('select').select_option(label='Anual')
+        report.locator('input').first.fill('2020-01-15')
+        report.get_by_text('01/01/2020 a 31/12/2020',exact=True).wait_for()
+        assert '90,00' in report.inner_text()
+        for label in ['PDF','Excel']:
+            with p.expect_download(timeout=10000) as d:
+                report.get_by_text('Exportar '+label).click()
+            path=d.value.path()
+            if label=='PDF': assert path.read_bytes().startswith(b'%PDF')
+            else:
+                from zipfile import ZipFile
+                with ZipFile(path) as z: assert b'90' in z.read('xl/worksheets/sheet1.xml')
+        p.get_by_text('Relatório de vendas',exact=True).click()
         p.get_by_role('button',name='Balcão',exact=True).first.click()
         p.get_by_text('Monitor de Entregas',exact=True).click()
         metrics=p.get_by_text('Desempenho das entregas',exact=True)
