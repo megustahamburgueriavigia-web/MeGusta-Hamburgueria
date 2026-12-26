@@ -1,3 +1,4 @@
+import { Inventory } from './Inventory'
 import SalesReport from './SalesReport'
 import {movements} from '../../lib/sales'
 import {day} from '../../lib/operations'
@@ -105,7 +106,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   onUpdateCaixa,
 }) => {
   const [activeTab, setActiveTab] = useState<
-    'dashboard' | 'products' | 'categories' | 'entregadores' | 'fita' | 'acerto' | 'entregasReport' | 'settings' | 'users' | 'caixa' | 'qr'
+    'inventory' | 'dashboard' | 'products' | 'categories' | 'entregadores' | 'fita' | 'acerto' | 'entregasReport' | 'settings' | 'users' | 'caixa' | 'qr'
   >(() => {
     return (localStorage.getItem('adminActiveTab') as any) || 'dashboard';
   });
@@ -621,6 +622,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   };
 
   const ADMIN_TABS = [
+    ...(currentUser?.role==='master' ? [{id:'inventory' as const,label:'Estoque',sublabel:'Fichas técnicas',icon:'📦',activeBg:'bg-emerald-700 border-emerald-400 text-white'}] : []),
     {
       id: 'dashboard' as const,
       label: 'Resumo',
@@ -715,7 +717,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         </div>
 
         {/* Large, Organized, High-Impact Navigation Grid */}
-        <div className="grid grid-cols-3 sm:grid-cols-3 md:grid-cols-5 lg:grid-cols-9 gap-2 sm:gap-3 w-full max-w-full">
+        <div className="grid grid-cols-3 sm:grid-cols-3 md:grid-cols-5 lg:grid-cols-6 gap-2 sm:gap-3 w-full max-w-full">
           {ADMIN_TABS.map((t) => {
             const isActive = activeTab === t.id;
             return (
@@ -767,6 +769,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         </div>
       </div>
 
+      {activeTab === 'inventory' && currentUser?.role === 'master' && <Inventory products={products}/>}
       {activeTab === 'qr' && currentUser?.role === 'master' && <TableCodes tables={tables} />}
             {/* TAB: USERS */}
       {activeTab === 'caixa' && (

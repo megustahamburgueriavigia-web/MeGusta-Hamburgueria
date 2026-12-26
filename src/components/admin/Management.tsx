@@ -30,6 +30,7 @@ const areas: Record<string, string> = {
   settings: 'Configuração',
   app_users: 'Equipe',
   costs: 'Despesa',
+  ingredients: 'Insumo', recipes: 'Ficha técnica', movements: 'Estoque',
 }
 const actions: Record<string, string> = {
   INSERT: 'Inclusão',

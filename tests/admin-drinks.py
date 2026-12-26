@@ -17,6 +17,8 @@ def route(r):
     if '/functions/v1/order-copy' in u:
         assert r.request.post_data_json=={'action':'check-whatsapp'}
         data=dict(message='Verificação simulada sem envio')
+    if '/rpc/inventory' in u:
+        data=dict(ingredients=[dict(id='meat',name='Carne',unit='g',price=40,pack=1000,minimum=100,balance=500)],recipes=[],moves=[])
     if 'management_report' in u:
         entry=r.request.post_data_json.get('entry')
         data=dict(costs=[entry] if entry and entry['action']=='add' else [],history=[],backup=None)
@@ -82,6 +84,12 @@ with sync_playwright() as w:
         p.get_by_text('Configuração',exact=True).first.click()
         p.get_by_role('button',name='Verificar conexão',exact=True).click()
         p.get_by_text('Verificação simulada sem envio').wait_for()
+        p.get_by_text('Estoque',exact=True).first.click()
+        p.get_by_text('Carne',exact=True).wait_for()
+        p.get_by_label('Produto da ficha').select_option('1')
+        p.get_by_label('Carne (g)').last.fill('150')
+        p.get_by_text('Capacidade atual de 3 unidades').wait_for()
+        assert '70%' in p.get_by_text('Margem estimada').last.inner_text()
         p.get_by_text('Produtos',exact=True).first.click()
         edit=p.locator('tr').filter(has_text='Combo X').get_by_text('Editar',exact=True)
         edit.click()
