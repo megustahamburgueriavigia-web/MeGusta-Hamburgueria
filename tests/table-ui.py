@@ -1,4 +1,5 @@
 import json
+from urllib.parse import urlparse,parse_qs
 from playwright.sync_api import sync_playwright
 base='http://127.0.0.1:4184/'
 opened=False
@@ -20,7 +21,7 @@ def publish(table,record,event='UPDATE'):
     ws.send(json.dumps([None,None,topic,"postgres_changes",dict(ids=[c["id"]],data=data)]))
 table=dict(id=1,number='01',status='occupied',client_name='Teste',bill_requested=True)
 def order(i,status='Em Preparação'):
- return dict(id=i,origin='Mesa 01',date_time='18:05',client_name='Teste',items=[dict(name='Burger',id=1,quantity=1,price=32)],total=32,status=status,payment_method='PIX',paid=status=='Finalizado')
+ return dict(id=i,client_phone='91900000000',origin='Mesa 01',date_time='18:05',client_name='Teste',items=[dict(name='Burger',id=1,quantity=1,price=32)],total=32,status=status,payment_method='PIX',paid=status=='Finalizado')
 payments=[]
 added=[]
 def route(r):
@@ -72,6 +73,26 @@ with sync_playwright() as w:
  assert len(added)==1 and added[0]['origin']=='Mesa 01',added
  publish('orders',order(4),'INSERT')
  p.get_by_text('Pedido #4',exact=True).wait_for()
+ p.evaluate('window.billLinks=[];window.open=url=>window.billLinks.push(url)')
+ def share(paid):
+  phone=p.get_by_label('WhatsApp do cliente com DDD')
+  assert phone.input_value()=='91900000000'
+  send=p.get_by_role('button',name='Enviar conta pelo WhatsApp')
+  before=p.evaluate('billLinks.length')
+  phone.fill('123')
+  send.click()
+  assert p.evaluate('billLinks.length')==before
+  phone.fill('+55 (91) 98888-1234')
+  send.click()
+  url=urlparse(p.evaluate('billLinks.at(-1)'))
+  assert url.hostname=='wa.me' and url.path=='/5591988881234'
+  text=parse_qs(url.query)['text'][0]
+  assert 'Burger' in text and '64,00' in text,text
+  if paid:assert 'Conta paga' in text and '70,00' in text and '6,00' in text,text
+  else:assert 'EM ABERTO' in text and 'Conta paga' not in text,text
+ p.get_by_text('Imprimir conta em aberto',exact=True).click()
+ share(False)
+ p.get_by_role('button',name='Fechar',exact=True).last.click()
  p.locator('select').last.select_option('Dinheiro')
  cash=p.locator('input[type=text]').last
  cash.fill('40')
@@ -81,6 +102,7 @@ with sync_playwright() as w:
  cash.fill('70')
  pay.click()
  p.get_by_text('Conta paga • Mesa 01',exact=True).wait_for()
+ share(True)
  print(payments)
  assert payments==[dict(p_id=1,p_ids=[3,4],p_total=64,p_method='Dinheiro',p_received=70,p_cancel=None)]
  publish('tables',table)

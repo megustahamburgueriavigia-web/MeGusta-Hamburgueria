@@ -65,6 +65,7 @@ export const TableManagement: React.FC<TableManagementProps> = ({
   const [printModalOpen, setPrintModalOpen] = useState(false);
   const [printHtml, setPrintHtml] = useState('');
   const [printOrderObj, setPrintOrderObj] = useState<Order | undefined>(undefined);
+  const [billPhone,setBillPhone]=useState('')
   const [printTitle, setPrintTitle] = useState('');
 
   // Cancel order / Cancel table session completely
@@ -120,6 +121,8 @@ export const TableManagement: React.FC<TableManagementProps> = ({
     finally {setBusy(false)}
   }
   function showPrint(title:string,html:string,order?:Order){
+    const numbers=new Set(current.map(o=>(o.clientPhone||o.deliveryDetails?.phone||'').replace(/\D/g,'')).filter(Boolean))
+    setBillPhone(numbers.size===1 ? [...numbers][0] : '')
     setPrintTitle(title);setPrintHtml(html);setPrintOrderObj(order);setPrintModalOpen(true)
   }
   function bill(table:Table,received?:number){
@@ -468,6 +471,7 @@ export const TableManagement: React.FC<TableManagementProps> = ({
         title={printTitle}
         htmlContent={printHtml}
         order={printOrderObj}
+        tablePhone={printOrderObj ? undefined : billPhone}
       />
 
       {/* Modal 1: Cancel Table Session Modal */}

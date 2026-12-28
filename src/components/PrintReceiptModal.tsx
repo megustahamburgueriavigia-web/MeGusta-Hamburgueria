@@ -11,6 +11,7 @@ interface PrintReceiptModalProps {
   title: string;
   htmlContent: string;
   order?: Order;
+  tablePhone?: string;
 }
 
 export const PrintReceiptModal: React.FC<PrintReceiptModalProps> = ({
@@ -18,8 +19,31 @@ export const PrintReceiptModal: React.FC<PrintReceiptModalProps> = ({
   onClose,
   title,
   htmlContent,
+  tablePhone,
   order
 }) => {
+  const [phone,setPhone]=useState('')
+  const [phoneError,setPhoneError]=useState(false)
+  useEffect(()=>{
+    setPhone(tablePhone??'')
+    setPhoneError(false)
+  },[isOpen,tablePhone])
+
+  function shareBill(){
+    const digits=phone.replace(/[^0-9]/g,'')
+    const number=digits.length<=11 ? '55'+digits : digits
+    if(!/^55[1-9][0-9](?:9[0-9]{8}|[2-5][0-9]{7})$/.test(number) || !/^[+0-9 ().-]+$/.test(phone)){
+      setPhoneError(true)
+      return
+    }
+    const lines=receiptLines(htmlContent).map((line:string)=>line.trim().replace(/\s+/g,' '))
+      .filter((line:string)=>line && !/^[-_]+$/.test(line))
+    const text=['*'+title+'*','',...lines].join('\n')
+    const url='https://wa.me/'+number+'?text='+encodeURIComponent(text)
+    if(location.hostname==='appassets.androidplatform.net') location.href=url
+    else window.open(url,'_blank','noopener,noreferrer')
+  }
+
   const [sending,setSending]=useState(false)
   const [connectedName, setConnectedName] = useState<string | null>(null);
   const [isConnecting, setIsConnecting] = useState(false);
@@ -104,7 +128,7 @@ export const PrintReceiptModal: React.FC<PrintReceiptModalProps> = ({
 
   return (
     <div className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 z-50 no-print">
-      <div className="bg-neutral-900 border border-neutral-800 w-full max-w-md rounded-2xl p-5 shadow-2xl space-y-4">
+      <div className="bg-neutral-900 border border-neutral-800 w-full max-w-md max-h-[95dvh] overflow-y-auto rounded-2xl p-5 shadow-2xl space-y-4">
         <div className="flex justify-between items-center border-b border-neutral-800 pb-3">
           <h3 className="text-sm font-black uppercase text-white flex items-center gap-2">
             <Printer className="w-4 h-4 text-red-500" /> {title}
@@ -191,6 +215,19 @@ export const PrintReceiptModal: React.FC<PrintReceiptModalProps> = ({
         <div className="bg-white text-black p-4 rounded-lg font-mono text-xs max-h-[40vh] overflow-y-auto border border-neutral-300 shadow-inner">
           <div dangerouslySetInnerHTML={{ __html: htmlContent }} />
         </div>
+
+        {tablePhone!==undefined && <div className="space-y-2">
+          <label className="block text-xs font-semibold text-neutral-200">WhatsApp do cliente com DDD
+            <input type="tel" autoComplete="off" placeholder="(91) 90000-0000" maxLength={22}
+              className="block mt-1 w-full rounded-lg bg-black border border-neutral-700 px-3 py-2 text-base text-white"
+              value={phone} onChange={e=>{setPhone(e.target.value);setPhoneError(false)}}/>
+          </label>
+          {phoneError && <p role="alert" className="text-xs text-red-300">Confira o número e o DDD do cliente.</p>}
+          <button type="button" onClick={shareBill}
+            className="w-full rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white font-bold text-sm py-3 flex items-center justify-center gap-2">
+            <MessageCircle size={18}/> Enviar conta pelo WhatsApp
+          </button>
+        </div>}
 
         <div className="flex gap-2 pt-2">
           <button
