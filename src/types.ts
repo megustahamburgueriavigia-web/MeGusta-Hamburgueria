@@ -129,6 +129,7 @@ export interface Table {
   subComandas: TableSubComanda[];
   openedAt?: string;
   billRequested?: boolean;
+  billPayment?: {method:PaymentMethod|"Balcão",received:number|null,total:number};
   billRequestedAt?: string;
 }
 

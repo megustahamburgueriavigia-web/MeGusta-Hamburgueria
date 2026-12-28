@@ -14,3 +14,7 @@ for(const paymentMethod of ['PIX','Dinheiro','Cartão Crédito','Cartão Débito
 link=null
 mod.pendingReceipt({...order,deliveryDetails:{}})
 assert.ok(warning && !link)
+warning=null
+mod.pendingReceipt({...order,origin:'Mesa 01',clientPhone:'91900000000',deliveryDetails:{whatsappConsent:false}})
+assert.equal(link.pathname,'/5591900000000')
+assert.ok(!warning && link.searchParams.get('text').includes('Pagamento ao solicitar a conta'))

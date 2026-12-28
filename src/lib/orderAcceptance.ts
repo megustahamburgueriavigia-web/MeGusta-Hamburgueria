@@ -1,3 +1,4 @@
+import {pendingReceipt} from './pendingReceipt'
 import {pendingReservation} from './arrivalPrint'
 import {recordCopy} from './copyLog'
 import {deviceDeliveryToken,randomDeliveryToken} from './deliveryToken'
@@ -8,7 +9,7 @@ import type {Order} from '../types'
 
 const android=location.hostname==='appassets.androidplatform.net'
 function openDraft(order:Order){
-  if(android || !order.deliveryDetails?.whatsappConsent || !(order.clientPhone||order.deliveryDetails.phone))return null
+  if(android || !(order.clientPhone||order.deliveryDetails?.phone))return null
   try{
     const tab=window.open('about:blank','_blank')
     if(tab){
@@ -21,6 +22,7 @@ function openDraft(order:Order){
 }
 
 export async function issueReceipt(order:Order,tab:Window|null=null,manualOnly=false) {
+  if(!order.deliveryDetails?.whatsappConsent && (order.clientPhone||order.deliveryDetails?.phone)) return pendingReceipt(order,tab)
   if(!manualOnly)recordCopy(order.id,'pending')
   const result=await supabase!.functions.invoke('order-copy',{body:{id:order.id,...(manualOnly?{action:'manual-copy'}:{})}})
     .then(({error,data})=>error ? null : data).catch(()=>null)

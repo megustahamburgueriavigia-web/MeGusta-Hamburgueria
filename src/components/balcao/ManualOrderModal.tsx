@@ -52,7 +52,6 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
   const [address, setAddress] = useState('');
   const [houseNumber, setHouseNumber] = useState('');
   const [neighborhood, setNeighborhood] = useState('');
-  const [whatsappConsent,setWhatsappConsent] = useState(true);
   const {sending,send}=useOrderSubmission(onSubmitOrder);
   const [phone, setPhone] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('PIX');
@@ -257,7 +256,7 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
               address: origin === 'Delivery' ? address.trim() : 'Retirada no Balcão',
               number: origin === 'Delivery' ? houseNumber.replace(/\D/g, '') : '',
               neighborhood: origin === 'Delivery' ? neighborhood.trim() : 'Balcão',
-              phone: cleanPhone, whatsappConsent: Boolean(cleanPhone && whatsappConsent),
+              phone: cleanPhone, whatsappConsent: false,
               deliveryFee: origin === 'Delivery' ? deliveryFee : undefined,
             }
           : null,
@@ -265,7 +264,6 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
     };
 
     if (!await send(newOrder)) return;
-    setWhatsappConsent(true);
     onClose();
 
     // Limpar campos
@@ -687,10 +685,6 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
                     </div>
                   </div>
 
-                  <label className="flex gap-2 text-xs items-center text-neutral-200">
-                    <input type="checkbox" checked={whatsappConsent} onChange={e=>setWhatsappConsent(e.target.checked)}/>
-                    Enviar a via pelo WhatsApp (confirme com o cliente)
-                  </label>
                   {origin === 'Delivery' && (
                     <div className="bg-neutral-950 p-3 rounded-2xl border border-neutral-800 space-y-2 text-xs">
                       <span className="text-[10px] font-bold text-purple-400 uppercase block">

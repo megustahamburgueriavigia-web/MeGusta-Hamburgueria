@@ -2,12 +2,11 @@ import type {Order} from '../types'
 import {customerNote} from './itemNotes'
 import {formatCurrency as money, padOrderId} from './printer'
 
-export function pendingReceipt(order:Order) {
-  if (!order.deliveryDetails?.whatsappConsent) return alert('Confirme a autorização do cliente para receber a comanda pelo WhatsApp.')
-  const digits=(order.clientPhone || order.deliveryDetails.phone || '').replace(/\D/g,'')
+export function pendingReceipt(order:Order,draft?:Window|null) {
+  const digits=(order.clientPhone || order.deliveryDetails?.phone || (typeof prompt==='function'?prompt('WhatsApp com DDD'):null) || '').replace(/\D/g,'')
   const phone=digits.length<=11 ? '55'+digits : digits
   if (!/^55[1-9]\d{9,10}$/.test(phone)) return alert('Confira o WhatsApp do cliente com DDD.')
-  const lines=['*Me Gusta • Comanda #'+padOrderId(order.id)+'*','⏳ Aguardando aceite da loja','']
+  const lines=['*Me Gusta • Comanda #'+padOrderId(order.id)+'*',order.status==='Novo'?'⏳ Aguardando aceite da loja':'Pedido aceito pela loja','']
   for(const item of order.items){
     const extras=item.addons || []
     const price=item.price+extras.reduce((sum,a)=>sum+a.price*a.quantity,0)
@@ -18,13 +17,16 @@ export function pendingReceipt(order:Order) {
     if(customerNote(item)) lines.push('Obs. '+customerNote(item))
   }
   if(order.obs) lines.push('Obs. geral '+order.obs)
-  if(order.deliveryDetails.deliveryFee) lines.push('Entrega '+money(order.deliveryDetails.deliveryFee))
+  if(order.deliveryDetails?.deliveryFee) lines.push('Entrega '+money(order.deliveryDetails.deliveryFee))
+  if(order.origin?.startsWith('Mesa ')) lines.push(order.origin,'*Total '+money(order.total)+'*','Pagamento ao solicitar a conta')
+  else {
   lines.push('*Total '+money(order.total)+'*','Pagamento • '+order.paymentMethod+(order.paid?' (pago)':''))
   if(!order.paid && order.paymentMethod==='PIX') lines.push('Aguarde a confirmação da loja antes de pagar.')
   if(!order.paid && order.paymentMethod==='Dinheiro') lines.push(order.amountReceived ? 'Troco para '+money(order.amountReceived)+' • Troco '+money(order.changeGiven ?? Math.max(0,order.amountReceived-order.total)) : 'Sem troco informado')
+  }
   const url='https://wa.me/'+phone+'?text='+encodeURIComponent(lines.join('\n'))
   if(location.hostname==='appassets.androidplatform.net') {location.href=url;return}
-  const tab=window.open('about:blank','_blank')
+  const tab=draft||window.open('about:blank','_blank')
   if(tab){tab.opener=null;tab.location.replace(url)}
   else window.dispatchEvent(new CustomEvent('mg:receipt-ready',{detail:{id:order.id,url}}))
 }

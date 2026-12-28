@@ -107,6 +107,7 @@ function fromTableRow(row: any): Table {
     subComandas: Array.isArray(row.sub_comandas) ? row.sub_comandas : [],
     openedAt: row.opened_at ?? undefined,
     billRequested: Boolean(row.bill_requested),
+    billPayment: row.bill_payment ?? undefined,
     billRequestedAt: row.bill_requested_at ?? undefined,
   };
 }

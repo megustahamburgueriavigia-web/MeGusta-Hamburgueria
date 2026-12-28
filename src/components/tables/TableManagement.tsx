@@ -1,3 +1,4 @@
+import {instructions} from '../../lib/tablePayment'
 import {customerNote} from '../../lib/itemNotes'
 import {tableBalance, tableLedger} from '../../lib/tableOrders'
 import React, { useState, useEffect, useMemo } from 'react';
@@ -88,8 +89,8 @@ export const TableManagement: React.FC<TableManagementProps> = ({
   function handleSelectTable(table:Table) {
     setSelectedTable(table)
     setClientNameInput(table.clientName || '')
-    setAmountReceived('')
-    setPaymentMethod('PIX')
+    setAmountReceived(table.billPayment?.received ? (table.billPayment.received/100).toFixed(2) : '')
+    setPaymentMethod(table.billPayment && table.billPayment.method!=='Balcão'?table.billPayment.method:'PIX')
     setCheckoutError('')
   }
   useEffect(()=>{
@@ -101,7 +102,8 @@ export const TableManagement: React.FC<TableManagementProps> = ({
         setSelectedTable(null)
         setCancelTableModal({isOpen:false,reason:''})
         setIsManualModalOpen(false)
-      } else setSelectedTable(updated)
+      } else if(JSON.stringify(updated.billPayment)!==JSON.stringify(selectedTable.billPayment)) handleSelectTable(updated)
+      else setSelectedTable(updated)
     }
   },[tables,initialNumber])
   async function handleOpenTable(){
@@ -318,7 +320,7 @@ export const TableManagement: React.FC<TableManagementProps> = ({
                           CLIENTE SOLICITA A CONTA
                         </p>
                         <p className="text-[11px] text-neutral-300">
-                          {selectedTable.clientName ? `${selectedTable.clientName} solicitou` : 'O cliente desta mesa solicitou'} a conta no balcão. Dirija-se até a mesa ou conclua o pagamento e liberação abaixo.
+                          {instructions(selectedTable.billPayment)}
                         </p>
                       </div>
                     </div>

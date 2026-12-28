@@ -4,9 +4,10 @@ base='http://127.0.0.1:4194/'
 product=dict(id=1,name='Hambúrguer teste',price=32,status='Disponível',category='Lanches',image='/icon-180.png',description='Teste')
 orders=[]
 bill=False
+payment=None
 errors=[]
 def route(r):
-    global bill
+    global bill, payment
     u=r.request.url
     if u.startswith(base):return r.continue_()
     if 'supabase.co/' not in u:return r.abort()
@@ -18,8 +19,13 @@ def route(r):
         assert o['items'][0]['notes']=='Sem cebola'
         data=dict(o,id=100+len(orders))
         orders.append(data)
-    if 'table_service' in u:data=dict(orders=orders,bill=bill,canUndo=bill)
-    if 'request_table_bill' in u:bill=True;data=True
+    if 'table_service' in u:data=dict(orders=orders,bill=bill,canUndo=bill,payment=payment if bill else None,pix=dict(chave="teste@example.com",nome="Teste"))
+    if 'request_table_payment' in u:
+        payload=r.request.post_data_json
+        assert payload['p_total']==6400
+        payment=dict(method=payload['p_method'],total=6400,received=payload['p_cents'])
+        bill=True
+        data=True
     if 'undo_table_bill' in u:bill=False;data=True
     if 'cancel_pending' in u:orders.pop();data=True
     r.fulfill(json=data,headers={'access-control-allow-origin':'*'})
@@ -54,8 +60,22 @@ with sync_playwright() as w:
     p.reload()
     p.locator('#mesa-ativa strong').filter(has_text='64,00').wait_for()
     btn('Solicitar a conta').click()
+    p.get_by_label('Dinheiro',exact=True).check()
+    p.get_by_placeholder('R$ 0,00').fill('100')
+    p.get_by_text('Troco de',exact=False).wait_for()
+    btn('Confirmar solicitação').click()
     btn('Cancelar solicitação da conta').click()
     btn('Solicitar a conta').wait_for()
+    for method in ['PIX','Cartão de Crédito','Cartão de Débito','Pagar no balcão']:
+        btn('Solicitar a conta').click()
+        p.get_by_text(method,exact=True).first.click()
+        btn('Confirmar solicitação').click()
+        btn('Cancelar solicitação da conta').wait_for()
+        if method=='PIX':
+            assert '540564.00' in p.get_by_label('Pix Copia e Cola',exact=True).input_value()
+        assert payment['method']==('Balcão' if method=='Pagar no balcão' else method)
+        btn('Cancelar solicitação da conta').click()
+        btn('Solicitar a conta').wait_for()
     p.locator('summary').last.click()
     btn('Cancelar pedido').click()
     p.locator('#mesa-ativa strong').filter(has_text='32,00').wait_for()

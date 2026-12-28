@@ -1,3 +1,4 @@
+import {instructions} from '../../lib/tablePayment'
 import { Forecast } from '../Forecast'
 import CopyHistory from './CopyHistory'
 import CashHandoffs from '../CashHandoffs'
@@ -441,7 +442,7 @@ export const BalcaoDashboard: React.FC<BalcaoDashboardProps> = ({
   function orderActions(order: Order) {
     if (!['Em Preparação','Pronto','Saiu para Entrega'].includes(order.status)) return null
     return <div className="flex flex-wrap gap-2 text-xs font-bold" onClick={event=>event.stopPropagation()}>
-      {order.deliveryDetails?.whatsappConsent && (order.clientPhone||order.deliveryDetails.phone) &&
+      {(order.clientPhone||order.deliveryDetails?.phone) &&
         <button type="button" className="rounded-lg bg-emerald-700 text-white p-3" onClick={()=>void reopenReceipt(order)}>Via no WhatsApp</button>}
       {order.paymentMethod==='PIX' && !order.origin.startsWith('Mesa ') && (order.paid ?
         <span className="p-2 text-emerald-400">Pix pago</span> :
@@ -490,7 +491,7 @@ export const BalcaoDashboard: React.FC<BalcaoDashboardProps> = ({
               return <button key={t.id} onClick={()=>onNavigateToTables(t.number)}
                 className={`rounded-xl p-3 text-left text-sm font-bold ${t.billRequested?'bg-amber-400 text-black':'bg-neutral-800 text-white'}`}>
                 Mesa {t.number} · {formatCurrency(tableBalance(tickets))}
-                <span className="block text-xs">{t.billRequested?'Conta solicitada':tickets.length+' pedido(s)'}</span>
+                <span className="block text-xs">{t.billRequested?<><span>Conta solicitada</span> • {instructions(t.billPayment)}</>:tickets.length+' pedido(s)'}</span>
               </button>
             })}
           </div>
@@ -852,7 +853,7 @@ export const BalcaoDashboard: React.FC<BalcaoDashboardProps> = ({
                               </div>
                             )}
                             <div className="pt-1 flex justify-between text-[11px] font-bold text-neutral-400 border-t border-neutral-800">
-                              <span>Pagamento: {order.paymentMethod}
+                              <span>Pagamento: {order.origin.startsWith('Mesa ') ? 'Na conta da mesa' : order.paymentMethod}
                               {!order.paid && order.paymentMethod.startsWith('Cartão') && order.origin==='Delivery' &&
                                 <strong className="block text-amber-400">LEVAR A MAQUININHA</strong>}</span>
                               {order.amountReceived ? (
@@ -1626,7 +1627,7 @@ export const BalcaoDashboard: React.FC<BalcaoDashboardProps> = ({
                   <strong className="block text-amber-300">Token de entrega {selectedOrderDetails.deliveryToken}</strong>}
               </p>
               <p>
-                <strong>Pagamento:</strong> {selectedOrderDetails.paymentMethod}
+                <strong>Pagamento:</strong> {selectedOrderDetails.origin.startsWith('Mesa ') && !selectedOrderDetails.paid ? 'Na conta da mesa' : selectedOrderDetails.paymentMethod}
               </p>
               <p>
                 <strong>Status:</strong>{' '}

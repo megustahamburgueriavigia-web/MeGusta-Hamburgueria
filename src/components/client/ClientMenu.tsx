@@ -350,7 +350,7 @@ export const ClientMenu: React.FC<ClientMenuProps> = ({
       setCheckoutError('Ative o armazenamento no navegador para enviar o pedido.');
       return;
     }
-    const cleanClientPhone = tableOrigin ? '' : phone.replace(/\D/g, '');
+    const cleanClientPhone = phone.replace(/\D/g, '');
 
     const newOrder: Order = {
       id: 0, // Will be assigned sequentially in App state
@@ -372,7 +372,7 @@ export const ClientMenu: React.FC<ClientMenuProps> = ({
           number: checkoutType === 'delivery' ? houseNumber.replace(/\D/g, '') : '',
           neighborhood: checkoutType === 'delivery' ? neighborhood.trim() : '',
           reference: checkoutType === 'delivery' ? reference.trim() : '',
-          phone: cleanClientPhone, whatsappConsent: !!cleanClientPhone,
+          phone: cleanClientPhone, whatsappConsent: !tableOrigin && !!cleanClientPhone,
           deliveryFee: checkoutType === 'delivery' ? deliveryFee : 0,
       },
     };
@@ -846,8 +846,9 @@ export const ClientMenu: React.FC<ClientMenuProps> = ({
                         Atendimento na {tableOrigin}
                       </p>
                       <p className="text-amber-200/60 text-[10px]">
-                        {billPending?'Conta solicitada. Cancele a solicitação antes de pedir mais.':'Estes itens serão adicionados à conta da mesa.'}
+                        {billPending?'Mesa indisponível para novos pedidos.':'Estes itens serão adicionados à conta da mesa.'}
                       </p>
+                      <label className="block mt-2 text-sm">WhatsApp com DDD<input type="tel" autoComplete="tel" pattern="[0-9]{10,13}" maxLength={13} className="block w-full rounded-lg p-2 mt-1 bg-neutral-950" value={phone} onChange={e=>setPhone(e.target.value.replace(/[^0-9]/g,''))}/></label>
                     </div>
                   </div>
                 )}
@@ -976,7 +977,6 @@ export const ClientMenu: React.FC<ClientMenuProps> = ({
                     />
                   </div>
 
-                  <p className="text-xs text-neutral-300">Ao enviar, você autoriza receber a confirmação e o total pelo WhatsApp{paymentMethod==='PIX' ? ', com a chave e o Pix Copia e Cola' : ''}.</p>
                   </>}
                   {!tableOrigin && (
                     <>
