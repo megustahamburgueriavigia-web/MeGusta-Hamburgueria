@@ -156,10 +156,10 @@ with sync_playwright() as w:
  assert not receipts and sorted(claims)==[126,127],claims
  p.get_by_text('Aceitar Pedido',exact=True).first.wait_for()
  assert p.get_by_role('button',name='Enviar comanda',exact=True).count()>=2
- with p.expect_response(lambda r:'/order-copy' in r.url):
-  p.get_by_text('Teste 126',exact=True).locator('xpath=ancestor::*[.//button[@title="Aceitar pedido e enviar a via ao cliente"]][1]').get_by_text('Aceitar Pedido',exact=True).click()
- assert receipts==[126] and p.evaluate("testPrints")==1
- print('OK impressão na chegada, reserva única e WhatsApp no aceite')
+ p.get_by_text('Teste 126',exact=True).locator('xpath=ancestor::*[.//button[@title="Aceitar pedido"]][1]').get_by_text('Aceitar Pedido',exact=True).click()
+ p.wait_for_timeout(400)
+ assert not receipts and p.evaluate("testPrints")==1
+ print('OK impressão na chegada, reserva única e aceite sem WhatsApp')
  from datetime import datetime,timezone,timedelta
  def ago(minutes):return (datetime.now(timezone.utc)-timedelta(minutes=minutes)).isoformat()
  p.evaluate('''window.tones=[];

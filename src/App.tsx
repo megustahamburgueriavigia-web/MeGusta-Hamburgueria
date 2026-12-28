@@ -12,7 +12,6 @@ import { watchMenu } from './lib/supabaseServices';
 import { supabase } from './lib/supabase';
 import React, { useState, useEffect, useRef } from 'react';
 import { Category, Order, OrderStatus, Product, Table, User, PixConfig, Entregador } from './types';
-import { issueReceipt } from './lib/orderAcceptance';
 import {
   loadCategories,
   loadOrders,
@@ -508,7 +507,6 @@ export default function App() {
     if (isStaffRoute && !finalOrder.replayed && finalOrder.status === 'Em Preparação') {
       const manual=labelOrders([finalOrder,...orders])[0]
       void printIncomingOrder(manual)
-      void issueReceipt(manual)
     }
     return finalOrder;
   };

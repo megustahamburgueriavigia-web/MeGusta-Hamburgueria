@@ -82,3 +82,8 @@ with sync_playwright() as w:
     assert len(orders)==1 and not bill and not errors,errors
     assert p.evaluate('document.documentElement.scrollWidth<=innerWidth')
     print('OK: QR, aceite, em mesa, segundo pedido, soma, recarga, conta e cancelamento')
+    orders.clear()
+    p.wait_for_url(base+'cardapio/')
+    btn('Adicionar ao Pedido').first.wait_for()
+    assert not p.locator('#mesa-ativa').count()
+    print('OK saída da mesa e retorno ao cardápio geral')

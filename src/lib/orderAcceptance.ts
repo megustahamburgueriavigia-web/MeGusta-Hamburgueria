@@ -1,9 +1,7 @@
 import {pendingReceipt} from './pendingReceipt'
 import {pendingReservation} from './arrivalPrint'
-import {recordCopy} from './copyLog'
 import {deviceDeliveryToken,randomDeliveryToken} from './deliveryToken'
 import {supabase} from './supabase'
-import {fromOrderRow} from './supabaseServices'
 
 import type {Order} from '../types'
 
@@ -21,12 +19,10 @@ function openDraft(order:Order){
   }catch{return null}
 }
 
-export async function issueReceipt(order:Order,tab:Window|null=null,manualOnly=false) {
+async function issueReceipt(order:Order,tab:Window|null) {
   if(!order.deliveryDetails?.whatsappConsent && (order.clientPhone||order.deliveryDetails?.phone)) return pendingReceipt(order,tab)
-  if(!manualOnly)recordCopy(order.id,'pending')
-  const result=await supabase!.functions.invoke('order-copy',{body:{id:order.id,...(manualOnly?{action:'manual-copy'}:{})}})
+  const result=await supabase!.functions.invoke('order-copy',{body:{id:order.id,action:'manual-copy'}})
     .then(({error,data})=>error ? null : data).catch(()=>null)
-  if(!manualOnly)recordCopy(order.id,result?.copyStatus||'uncertain')
   const manual=result?.manual
   if(manual && /^55[1-9]\d{9,10}$/.test(manual.phone) && manual.text){
     const url='https://wa.me/'+manual.phone+'?text='+encodeURIComponent(manual.text)
@@ -46,11 +42,10 @@ export async function issueReceipt(order:Order,tab:Window|null=null,manualOnly=f
 }
 
 export function reopenReceipt(order:Order){
-  return issueReceipt(order,openDraft(order),true)
+  return issueReceipt(order,openDraft(order))
 }
 
 export async function acceptOrder(order:Order,paid:boolean) {
-  const tab=openDraft(order)
   try {
   await pendingReservation(order.id)
   const {data,error} = await supabase!.from('orders')
@@ -63,13 +58,10 @@ export async function acceptOrder(order:Order,paid:boolean) {
     .eq('id',order.id).eq('status','Novo').eq('total',order.total).eq('paid',!!order.paid)
     .select().maybeSingle()
   if (error || !data) {
-    tab?.close()
     alert('Pedido alterado ou conexão indisponível. Confira a esteira antes de reimprimir.')
     return
   }
-  await issueReceipt({...fromOrderRow(data),customerLabel:order.customerLabel},tab)
   }catch{
-    tab?.close()
-    alert('Verifique o status do pedido e a via do WhatsApp antes de repetir.')
+    alert('Verifique o status do pedido antes de repetir.')
   }
 }

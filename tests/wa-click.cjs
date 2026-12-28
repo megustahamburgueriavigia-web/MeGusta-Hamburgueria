@@ -10,9 +10,13 @@ const db={from(){return this},update(){accepted++;return this},eq(){return this}
 new Function('exports','require','window','location',code)(mod,()=>({pendingReservation:async()=>{},fromOrderRow:r=>r,recordCopy:()=>{},supabase:db}),win,{hostname:'test.invalid'})
 ;(async()=>{
  const job=mod.acceptOrder(order,false)
- assert.equal(opened,1)
+ assert.equal(opened,0)
  assert.equal(accepted,0)
  await job
+ assert.equal(body,undefined)
+ assert.equal(opened,0)
+ await mod.reopenReceipt(order)
+ assert.equal(opened,1)
  assert.equal(decodeURIComponent(redirect),'https://wa.me/5591900000000?text=Pedido #123 • R$ 20,00')
  assert.equal(fallback,'')
  blocked=true

@@ -52,6 +52,21 @@ export function TableService({number,revision,hasCart,onBill}:{
       if(signal.aborted) return 5000
       const next:Account=data??empty
       const old=previous.current
+      // Only exit a table this tab actually occupied. An unused QR also returns null.
+      const visit='mg:table-visit:'+number
+      let occupied=!!old?.orders.length || revision>0
+      try {
+        occupied ||= sessionStorage.getItem(visit)==='active'
+        if(next.orders.length) sessionStorage.setItem(visit,'active')
+      } catch {}
+      if(occupied && !next.orders.length && (data===null || next.locked || !next.bill)){
+        try {
+          sessionStorage.removeItem(visit)
+          localStorage.removeItem('clientCart:Mesa '+number)
+        } catch {}
+        window.location.replace('/cardapio/')
+        return 15000
+      }
       const messages:string[]=[]
       for(const o of next.orders){
         const before=old?.orders.find(x=>x.id===o.id)
@@ -59,7 +74,6 @@ export function TableService({number,revision,hasCart,onBill}:{
           messages.push('Pedido #'+padOrderId(o.id)+' · '+label(o))
       }
       if(messages.length) notify(messages.join(' • '))
-      else if(old?.orders.length && !next.orders.length) notify('Atendimento encerrado. Não há pedidos em aberto.')
       previous.current=next
       setAccount(next)
       onBill(!!(next.bill||next.locked))

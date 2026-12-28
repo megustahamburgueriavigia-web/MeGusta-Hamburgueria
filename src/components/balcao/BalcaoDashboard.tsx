@@ -295,8 +295,11 @@ export const BalcaoDashboard: React.FC<BalcaoDashboardProps> = ({
     const targetStatus = forceStatus || order.status;
 
     if (!message) {
-      if (targetStatus === 'Saiu para Entrega') {
+      if (order.origin.startsWith("Mesa ")) {
+        message = order.origin+" • Pedido #"+padOrderId(order.id)+" • "+targetStatus
+      } else if (targetStatus === "Saiu para Entrega") {
         message = `Olá, ${order.clientName}! 👋 Seu pedido #${padOrderId(order.id)} na Me Gusta Hamburgueria SAIU PARA ENTREGA! 🛵💨 Em breve chegará ao seu endereço.`;
+        if(order.deliveryToken) message+="\nCódigo de entrega: "+order.deliveryToken+". Informe apenas ao receber o pedido."
       } else if (targetStatus === 'Pronto' && !order.origin.includes('Delivery')) {
         message = `Olá, ${order.clientName}! 👋 Seu pedido #${padOrderId(order.id)} já está PRONTO e te esperando! 🍔🎉 Pode vir retirar aqui no balcão da Me Gusta Hamburgueria.\n\n`;
         message += `*Total a pagar:* ${formatCurrency(order.total)}\n`;
@@ -318,7 +321,7 @@ export const BalcaoDashboard: React.FC<BalcaoDashboardProps> = ({
     }
     
     const trackUrl = `${publicOrigin}/cardapio/?track=${order.id}${order.trackingKey ? "#pedido="+order.trackingKey : ""}`;
-    if (!message.includes('Acompanhe seu pedido')) {
+    if (!order.origin.startsWith("Mesa ") && !message.includes('Acompanhe seu pedido')) {
       message += `\n\n📍 *Acompanhe seu pedido em tempo real:* \n${trackUrl}`;
     }
 
@@ -351,12 +354,6 @@ export const BalcaoDashboard: React.FC<BalcaoDashboardProps> = ({
 
     onUpdateOrderStatus(order.id, nextStatus);
 
-    // Auto-notify the customer for "Saiu para Entrega" and "Pronto" (Pickup)
-    if (nextStatus === 'Saiu para Entrega' || (nextStatus === 'Pronto' && !order.origin.includes('Delivery'))) {
-      if (order.deliveryDetails?.phone) {
-         sendWhatsAppNotification(order, undefined, nextStatus);
-      }
-    }
   };
 
   const [dispatching,setDispatching] = useState(false);
@@ -396,32 +393,6 @@ export const BalcaoDashboard: React.FC<BalcaoDashboardProps> = ({
     }
     setAssignModal({ isOpen: false, order: null, selectedEntregadorId: '' });
 
-    if (order.deliveryDetails?.phone) {
-       let msg = `Olá, ${order.clientName}! 👋 Seu pedido SAIU PARA ENTREGA! 🛵💨\n\n`;
-       if (order.protocol) {
-         msg += `*Código do Pedido:* ${order.protocol}\n`;
-       }
-       msg += `*Total a pagar:* ${formatCurrency(order.total)}\n`;
-       msg += `*Forma de Pagamento:* ${order.paymentMethod}\n`;
-       
-       if (order.paymentMethod === 'Dinheiro') {
-         if (order.changeGiven !== undefined) {
-           msg += `*Troco para:* ${order.amountReceived ? formatCurrency(order.amountReceived) : ''} (Seu troco será de: *${formatCurrency(order.changeGiven)}*)\n`;
-         } else if (order.amountReceived) {
-           msg += `*Valor Recebido:* ${formatCurrency(order.amountReceived)}\n`;
-         } else {
-           msg += `*Sem troco informado.\n`;
-         }
-       } else if (!order.paid && order.pixPayload) {
-         msg += '\n🔑 *Pix:* use o link da confirmação do pedido para copiar a chave ou o código com valor.\n';
-       }
-       
-       msg += `\n⚠️ O entregador solicitará um CÓDIGO DE SEGURANÇA para finalizar a entrega.\n\n`;
-       msg += `SEU CÓDIGO É: 🔴 *${token}* 🔴\n\n`;
-       msg += `Informe este código apenas quando receber o seu pedido em mãos!`;
-
-       sendWhatsAppNotification(updatedOrder, msg, 'Saiu para Entrega');
-    }
   };
 
   const [cancelOrderModal, setCancelOrderModal] = useState<{
@@ -880,7 +851,7 @@ export const BalcaoDashboard: React.FC<BalcaoDashboardProps> = ({
                           type="button"
                           onClick={() => confirmAcceptOrder(order, !!order.paid)}
                           className="flex-grow bg-gradient-to-r from-emerald-600 to-emerald-500 hover:from-emerald-500 hover:to-emerald-400 text-white text-xs font-black py-2.5 px-3 rounded-xl transition flex items-center justify-center gap-1.5 shadow-lg shadow-emerald-950/40 cursor-pointer active:scale-95"
-                          title="Aceitar pedido e enviar a via ao cliente"
+                          title="Aceitar pedido"
                         >
                           <CheckCircle2 className="w-4 h-4 stroke-[2.5]" />
                           <span>Aceitar Pedido</span>
@@ -1736,7 +1707,7 @@ export const BalcaoDashboard: React.FC<BalcaoDashboardProps> = ({
         <div className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 z-50 no-print">
           <div className="bg-neutral-900 border border-neutral-800 w-full max-w-sm rounded-3xl p-6 shadow-2xl">
             <h3 className="text-white font-black text-lg mb-2 text-center uppercase">Aceitar Pedido #{padOrderId(acceptModalOpen.order.id)}</h3>
-            <p className="text-neutral-400 text-xs mb-6 text-center">Confirme se o pagamento já foi efetuado antes de enviar a via ao cliente.</p>
+            <p className="text-neutral-400 text-xs mb-6 text-center">Informe se o pagamento já foi recebido.</p>
             
             <div className="bg-[#1a1a1a] p-4 rounded-xl border border-[#333] mb-6 space-y-2 text-xs">
               <p className="flex justify-between"><span className="text-neutral-500 font-bold">Cliente:</span> <span className="text-white font-bold">{acceptModalOpen.order.clientName}</span></p>
