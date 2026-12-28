@@ -51,7 +51,11 @@ export const ClientMenu: React.FC<ClientMenuProps> = ({
   const qr = new URLSearchParams(location.search).get('table')
   const tableOrigin = qr && /^[0-9]{1,4}$/.test(qr) ? 'Mesa '+qr : null
   const cartKey=tableOrigin?'clientCart:'+tableOrigin:'clientCart'
+  const requestedOrder = React.useRef<number|null>(null)
+  const [activeOrdersCount,setActiveOrdersCount] = useState(0)
+  const [trackingRevision,setTrackingRevision] = useState(0)
   function navigate(tab:'menu'|'orders'){
+    requestedOrder.current=null
     setLastSubmittedOrder(null)
     setIsCartModalOpen(false)
     setActiveTab(tab)
@@ -123,8 +127,9 @@ export const ClientMenu: React.FC<ClientMenuProps> = ({
         const key=new URLSearchParams(location.hash.slice(1)).get('pedido')
         if(key && /^[0-9a-f-]{36}$/i.test(key)) localStorage.setItem('mg:track:'+orderId,key)
         setMyOrderIds(prev=>[orderId,...prev.filter(id=>id!==orderId)].slice(0,30))
-        navigate('orders');
-        
+        requestedOrder.current=orderId
+        setTrackingRevision(v=>v+1)
+
         // Optional: Clean up URL without reloading
         const url = new URL(window.location.href);
         url.searchParams.delete('track');
@@ -424,7 +429,7 @@ export const ClientMenu: React.FC<ClientMenuProps> = ({
     return products.filter((p) => p.category === catName).length;
   };
 
-  const activeOrdersCount = myOrderIds.filter((id) => id > 3).length;
+
 
   return (
     <div className="space-y-6 w-full max-w-full overflow-x-hidden">
@@ -459,7 +464,16 @@ export const ClientMenu: React.FC<ClientMenuProps> = ({
       </div>
       <div id="order-tracker" className="scroll-mt-24" hidden={activeTab !== 'orders'}>
         <ClientOrders
+          key={trackingRevision}
           myOrderIds={myOrderIds}
+          onOpenOrders={ids=>{
+            setActiveOrdersCount(ids.length)
+            const target=requestedOrder.current
+            if(target && myOrderIds.includes(target)){
+              requestedOrder.current=null
+              if(ids.includes(target)) navigate('orders')
+            }
+          }}
           onGoToMenu={() => navigate('menu')}
           onAddTrackedOrderId={(newId) => {
             setMyOrderIds((prev) => (prev.includes(newId) ? prev : [newId, ...prev]));
@@ -1061,9 +1075,9 @@ export const ClientMenu: React.FC<ClientMenuProps> = ({
           >
             <FileText className="w-5 h-5" />
             <span className="text-[10px] font-bold uppercase tracking-wider">Pedidos</span>
-            {myOrderIds.length > 0 && (
+            {activeOrdersCount > 0 && (
               <span className="absolute top-0 right-[25%] bg-[#dc2626] text-white text-[8px] font-black w-4 h-4 rounded-full flex items-center justify-center">
-                {myOrderIds.length}
+                {activeOrdersCount}
               </span>
             )}
           </button>

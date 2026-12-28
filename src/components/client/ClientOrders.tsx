@@ -30,6 +30,7 @@ import { formatCurrency, padOrderId } from '../../lib/printer';
 
 interface ClientOrdersProps {
   myOrderIds: number[];
+  onOpenOrders: (ids:number[])=>void;
   onGoToMenu?: () => void;
   onAddTrackedOrderId?: (orderId: number) => void;
   onRemoveTrackedOrderId?: (orderId: number) => void;
@@ -37,6 +38,7 @@ interface ClientOrdersProps {
 
 export const ClientOrders: React.FC<ClientOrdersProps> = ({
   myOrderIds,
+  onOpenOrders,
   onGoToMenu,
   onAddTrackedOrderId,
   onRemoveTrackedOrderId,
@@ -58,6 +60,7 @@ export const ClientOrders: React.FC<ClientOrdersProps> = ({
 
   useEffect(() => {
     if (safeOrderIds.length === 0) {
+      onOpenOrders([])
       setMyOrders([]);
       setLoading(false);
       return;
@@ -79,6 +82,7 @@ export const ClientOrders: React.FC<ClientOrdersProps> = ({
         setCancelingOrder(prev=>prev?.id===order.id ? null : prev)
       }
       if(exclusivelyMyOrders.length) setSearchError('')
+      onOpenOrders(open.map(o=>o.id))
       setMyOrders(open)
       if (!open.length && exclusivelyMyOrders.length) onGoToMenu?.()
       setLoading(false);
@@ -212,7 +216,7 @@ export const ClientOrders: React.FC<ClientOrdersProps> = ({
 
           <div className="space-y-1.5 max-w-md mx-auto">
             <h3 className="text-base font-black text-white uppercase">
-              {safeOrderIds.length?'Pedido indisponível neste navegador':'Nenhum pedido em andamento no momento'}
+              Nenhum pedido em andamento neste navegador
             </h3>
             <p className="text-xs text-neutral-400 leading-relaxed">
               {safeOrderIds.length?'Abra o link mais recente recebido pelo WhatsApp ou volte ao navegador da compra.':'Quando fizer um pedido, acompanhe o andamento aqui.'}

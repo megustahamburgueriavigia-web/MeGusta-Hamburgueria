@@ -91,13 +91,16 @@ export const PedidosRecebidosPanel: React.FC<PedidosRecebidosPanelProps> = ({
     return order.dateTime;
   };
 
+  // Preserve completed sales when a paid ticket is later archived.
+  function included(o: Order) {
+    return !o.isRefunded && o.status !== 'Cancelado' &&
+      (o.status !== 'Arquivado' || (!!o.finalizedAt && !!o.paid));
+  }
+
   // Filter orders based on selected criteria
   const filteredOrders = useMemo(() => {
     return orders.filter((order) => {
-      // Exclude soft deleted/cancelled if desired, or keep them with status tag
-      if (order.status === 'Cancelado' || order.status === 'Arquivado') {
-        // Let's include with visual indication, or keep active ones
-      }
+      if (!included(order)) return false;
 
       // Date filter
       if (!filterAllDates && dateFilter) {
@@ -147,7 +150,7 @@ export const PedidosRecebidosPanel: React.FC<PedidosRecebidosPanelProps> = ({
   const stats = useMemo(() => {
     // Only compute stats on current filtered date orders (or all if selected)
     const baseList = orders.filter((o) => {
-      if (o.status === 'Cancelado') return false;
+      if (!included(o)) return false;
       if (!filterAllDates && dateFilter) {
         return getOrderDateOnly(o) === dateFilter;
       }
@@ -200,7 +203,7 @@ export const PedidosRecebidosPanel: React.FC<PedidosRecebidosPanelProps> = ({
         balcaoTotal += val;
       }
 
-      // Payment
+      if (!order.paid) return;
       const method = (order.paymentMethod || '').toLowerCase();
       if (method === 'pix') {
         pixCount++;
