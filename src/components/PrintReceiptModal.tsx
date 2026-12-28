@@ -1,3 +1,4 @@
+import {makeReceiptPdf,receiptLines,receiptFilename,createPdfDownload} from '../lib/tablePdf'
 import React, { useState, useEffect } from 'react';
 import { Printer, X, Bluetooth, Usb, CheckCircle2, Loader2, AlertCircle, RefreshCw, FileText, MessageCircle } from 'lucide-react';
 import { defaultPrinterService } from '../lib/PrinterService';
@@ -94,7 +95,8 @@ export const PrintReceiptModal: React.FC<PrintReceiptModalProps> = ({
   const handlePdfFallback = async () => {
 
     try {
-      await executePrint(htmlContent);
+      const file=createPdfDownload(makeReceiptPdf(receiptLines(htmlContent), !order),receiptFilename(title,order))
+      setFeedback({type:'info',text:file.url?'PDF gerado. Confira os downloads.':'Escolha onde salvar o PDF.'})
     } catch (err: any) {
       setFeedback({ type: 'error', text: 'Erro ao gerar PDF/Salvar.' });
     }

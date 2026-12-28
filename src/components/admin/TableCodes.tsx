@@ -1,3 +1,5 @@
+import QR from 'qrcode-generator'
+import {makeTablePdf,tableRows,createPdfDownload} from '../../lib/tablePdf'
 import {publicOrigin} from '../../lib/publicOrigin'
 import React, { useRef, useState } from 'react'
 import { QRCodeCanvas } from 'qrcode.react'
@@ -50,28 +52,19 @@ function printCards(cards: HTMLCanvasElement[]) {
   frame.contentWindow!.print()
 }
 
-async function download(cards: HTMLCanvasElement[], file: string) {
-  const { PDFDocument, PageSizes } = await import('pdf-lib')
-  const pdf = await PDFDocument.create()
-  const mm = 72/25.4
-  for (let i=0;i<cards.length;i+=6) {
-    const page = pdf.addPage(PageSizes.A4)
-    for (const [j,card] of cards.slice(i,i+6).entries()) {
-      const image = await pdf.embedPng(card.toDataURL())
-      page.drawImage(image,{x:(13+94*(j%2))*mm,y:(199-92*Math.floor(j/2))*mm,width:90*mm,height:88*mm})
-    }
-  }
-  const link = document.createElement('a')
-  link.href = URL.createObjectURL(new Blob([new Uint8Array(await pdf.save())],{type:'application/pdf'}))
-  link.download = file + '.pdf'
-  link.click()
-  setTimeout(()=> URL.revokeObjectURL(link.href),60000)
+function encode(value:string) {
+ const qr=QR(0,'M')
+ qr.addData(value)
+ qr.make()
+ const length=qr.getModuleCount()
+ return Array.from({length},(_,i)=>Array.from({length},(_,j)=>qr.isDark(i,j)))
 }
 
 export function TableCodes({tables}:{tables: Table[]}) {
   const [selection,select] = useState('')
   const [busy,setBusy] = useState(false)
   const [error,setError] = useState('')
+  const [file,setFile]=useState<{url:string,filename:string}|null>(null)
   const list = useRef<HTMLDivElement>(null)
   const logo = useRef<HTMLImageElement>(null)
   const sorted = [...tables].sort((a,b)=>String(a.number).localeCompare(String(b.number),'pt-BR',{numeric:true}))
@@ -80,12 +73,17 @@ export function TableCodes({tables}:{tables: Table[]}) {
     setBusy(true)
     setError('')
     try {
+      setFile(null)
+      if(!print){
+        const name=selection?'MG-mesa-'+String(visible[0].number).replace(/[^0-9a-z_-]/gi,'-')+'.pdf':'MG-mesas.pdf'
+        setFile(createPdfDownload(makeTablePdf(tableRows(visible,menu.href,encode),preview),name))
+        return
+      }
       const image = logo.current!
       await image.decode()
       const codes = list.current!.querySelectorAll('canvas')
       const cards = visible.map((t,i)=>makeCard(t.number,codes[i],image))
-      if (print) printCards(cards)
-      else await download(cards,selection ? 'MG-mesa-'+visible[0].number : 'MG-mesas')
+      printCards(cards)
     } catch {
       setError('Não foi possível preparar os códigos. Confira a conexão e tente novamente.')
     } finally { setBusy(false) }
@@ -96,13 +94,14 @@ export function TableCodes({tables}:{tables: Table[]}) {
     {preview && <p className="text-amber-300">Prévia privada. Use estes códigos apenas em testes. Gere os definitivos no endereço público do cardápio.</p>}
     <img hidden ref={logo} src="/icon-180.png" alt="" />
     <div className="flex flex-wrap gap-3">
-      <select aria-label="Selecionar mesa" className="bg-black rounded-xl p-3 border border-neutral-700" disabled={busy} value={selection} onChange={e=>select(e.target.value)}>
+      <select aria-label="Selecionar mesa" className="bg-black rounded-xl p-3 border border-neutral-700" disabled={busy} value={selection} onChange={e=>{setFile(null);select(e.target.value)}}>
         <option value="">Todas as mesas ({tables.length})</option>
         {sorted.map(t=><option key={t.id} value={t.id}>Mesa {t.number}</option>)}
       </select>
       <button className={action} disabled={busy || !visible.length} onClick={()=>output(true)}>Imprimir em A4</button>
       <button className={action} disabled={busy || !visible.length} onClick={()=>output(false)}>Baixar PDF</button>
     </div>
+    {file && <div role="status" className="text-amber-200">{file.url?<><p>PDF pronto. Se o download não começou, abra o arquivo para salvar ou imprimir.</p><a className="underline inline-block p-2" href={file.url} target="_blank" rel="noopener">Abrir PDF</a><a className="underline p-2" download={file.filename} href={file.url}>Salvar novamente</a></>: 'Escolha a pasta e confirme em Salvar no Android.'}</div>}
     {error && <p role="alert">{error}</p>}
     {!visible.length && <p>Nenhuma mesa disponível. Confira a quantidade em Configurações.</p>}
     <div ref={list} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">

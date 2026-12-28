@@ -1,6 +1,7 @@
 import json
 from playwright.sync_api import sync_playwright
 import mimetypes
+import os
 from pathlib import Path
 base='https://appassets.androidplatform.net/'
 dist=Path('dist').resolve()
@@ -36,7 +37,7 @@ def route(r):
   if path.endswith('/'):path+='index.html'
   asset=(dist/path).resolve()
   if dist not in asset.parents or not asset.is_file():return r.abort()
-  headers={"Content-Security-Policy":"script-src 'self'; frame-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"} if path.endswith('.html') else {}
+  headers={"Content-Security-Policy":os.getenv("APK_CSP") or "script-src 'self'; frame-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"} if path.endswith('.html') else {}
   return r.fulfill(headers=headers,body=asset.read_bytes(),content_type=mimetypes.guess_type(path)[0] or 'application/octet-stream')
  if 'supabase.co/' not in u:return r.abort()
  data=[]

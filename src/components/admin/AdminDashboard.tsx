@@ -427,21 +427,27 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     setProductModalOpen(true);
   };
 
-  const handleProductImageFileUpload = (
-    e: React.ChangeEvent<HTMLInputElement>
-  ) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        setEditingProduct((prev) => ({
-          ...prev,
-          image: reader.result as string,
-        }));
-      };
-      reader.readAsDataURL(file);
-    }
-  };
+  const [processingImage,processImage]=useState(false)
+  const handleProductImageFileUpload = async (e:React.ChangeEvent<HTMLInputElement>)=>{
+    const file=e.target.files?.[0]
+    if(!file)return
+    processImage(true)
+    const url=URL.createObjectURL(file)
+    try{
+      const img=new Image()
+      img.src=url
+      await img.decode()
+      const scale=Math.min(1,800/Math.max(img.width,img.height))
+      const canvas=document.createElement('canvas')
+      canvas.width=Math.max(1,Math.round(img.width*scale))
+      canvas.height=Math.max(1,Math.round(img.height*scale))
+      canvas.getContext('2d')!.drawImage(img,0,0,canvas.width,canvas.height)
+      const image=canvas.toDataURL('image/webp',0.82)
+      if(image.length>400000)throw Error()
+      setEditingProduct(prev=>({...prev,image}))
+    }catch{alert('Escolha uma foto menor em JPG, PNG ou WebP.')}
+    finally{URL.revokeObjectURL(url);processImage(false)}
+  }
 
   const [savingProduct,setSavingProduct]=useState(false)
   const handleSaveProductSubmit = async (e: React.FormEvent) => {
@@ -458,7 +464,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       alert('Inclua pelo menos uma bebida e confira se há nomes repetidos ou em branco.')
       return
     }
-    if(savingProduct) return
+    if(savingProduct||processingImage) return
     setSavingProduct(true)
     try {
       await onSaveProduct({...editingProduct,comboDrinkOptions:combo ? clean : []} as Product)
@@ -1995,7 +2001,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     <Upload className="w-3.5 h-3.5" /> Enviar Arquivo Local
                     <input
                       type="file"
-                      accept="image/*"
+                      accept="image/*" disabled={processingImage}
                       onChange={handleProductImageFileUpload}
                       className="hidden"
                     />
@@ -2120,7 +2126,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   Cancelar
                 </button>
                 <button
-                  type="submit" disabled={savingProduct}
+                  type="submit" disabled={savingProduct||processingImage}
                   className="w-1/2 bg-red-600 hover:bg-red-700 text-white py-2.5 rounded-lg font-bold transition"
                 >
                   {savingProduct?'Salvando…':'Salvar'}

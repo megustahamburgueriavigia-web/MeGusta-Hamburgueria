@@ -827,7 +827,7 @@ export function generateTableSubComandaHtml(
   lines.push('-'.repeat(WIDTH));
   lines.push(centerText('Via de preparação', WIDTH));
   
-  return escPosWrap(lines.join('\\n'));
+  return escPosWrap(lines.join('\n'));
 }
 
 export function generateTableBillHtml(
@@ -875,7 +875,7 @@ export function generateTableBillHtml(
   lines.push(centerText('Volte Sempre!', WIDTH));
   lines.push(centerText(RESTAURANT_INFO.name, WIDTH));
   
-  return escPosWrap(lines.join('\\n'));
+  return escPosWrap(lines.join('\n'));
 }
 
 export function generateFitaDeCaixaHtml(orders: Order[]): string {
@@ -903,7 +903,7 @@ export function generateFitaDeCaixaHtml(orders: Order[]): string {
   lines.push('-'.repeat(WIDTH));
   lines.push(padLeft(`FATURAMENTO LIQUIDO: ${formatCurrency(totalRevenue)}`, WIDTH));
   
-  return escPosWrap(lines.join('\\n'));
+  return escPosWrap(lines.join('\n'));
 }
 
 export function generateAcertoMensalHtml(

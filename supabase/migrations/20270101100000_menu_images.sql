@@ -1,0 +1,7 @@
+create or replace function public.menu_snapshot() returns jsonb language sql stable security invoker set search_path='' as $$
+ select jsonb_build_object(
+ 'products', coalesce((select jsonb_agg(case when p.image like 'data:image/%' and encode(sha256(convert_to(p.image,'UTF8')),'hex') in ('14dcbee5a6b195473724320eb331b0065ce73c245021a77a46d3987ad7c758d6','21467c835f176f76f8bf043be0b7641bd6d7407f650d6dfc42af9b9a3d78f79b','2a3caf03c88f401df48c64dfada1d76cea509e823f987e819bbb03ad2b8293a0','4468aeec64f98e03eca886201ff229409bb786337a6f2dca25553e98e40f576c','69b35f48a9cbebfd2a0ad9c0ceedcca681c2b64b041baa9f2b3ec77bd245e026','7b441944284bb02408051d03803f63b9aa85df0c8001a844b34995f3499a158c','afe8c68e37b7d36884891dbe557555700a71dfe6c9b754dade1d3dd1145a504e','c81b51c8653c0487db56a83f322ad6e00f462c4f6ac1a2f2994fb36aac2b1b0b','cc8a2d79b6d6ba8e6b0603285d803e25ccdf5b22a43843b4e960f28ecfa5394e','db29882f8cfb4207b812aa7ebcbbf60653d5a750cf9ed9228b88e84d4acaec2e','fc3d80968e2522d4f43d0d47a3bbab2efed82d61041393f9be00346c1e784172')
+ then jsonb_set(to_jsonb(p),'{image}',to_jsonb('/menu-img/'||encode(sha256(convert_to(p.image,'UTF8')),'hex')||'.webp')) else to_jsonb(p) end order by p.id) from public.products p),'[]'::jsonb),
+ 'categories', coalesce((select jsonb_agg(c order by c.id) from public.categories c),'[]'::jsonb),
+ 'open', coalesce((select value->'isOpen' from public.settings where key='store_status'),'false'::jsonb))
+$$;

@@ -133,6 +133,21 @@ public final class Painel extends Activity {
           }
         });
         panel.addJavascriptInterface(new Object(){
+            @JavascriptInterface public void savePdf(final String filename, final String encoded) {
+                if(encoded==null || encoded.length()>12000000 || filename==null || !filename.matches("MG-[A-Za-z0-9_-]{1,128}[.]pdf")) return;
+                timer.post(new Runnable(){ public void run(){
+                    if (!PANEL.equals(panel.getUrl()) || isFinishing()) return;
+                    if (pendingPdf!=null) {notice("Já existe um PDF aguardando confirmação.");return;}
+                    try {
+                        byte[] bytes=android.util.Base64.decode(encoded,android.util.Base64.DEFAULT);
+                        if (bytes.length<6 || !new String(bytes,0,5,"US-ASCII").equals("%PDF-")) throw new IOException();
+                        pendingPdf=bytes;
+                        Intent save=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                            .setType("application/pdf").putExtra(Intent.EXTRA_TITLE,filename);
+                        startActivityForResult(save, 29);
+                    } catch(Exception ex) {pendingPdf=null;notice("Não foi possível abrir o seletor de arquivos.");}
+                }});
+            }
             @JavascriptInterface public void watch(final boolean active){
                 timer.post(new Runnable(){public void run(){if(PANEL.equals(panel.getUrl())) monitoring(active);}});
             }
@@ -161,7 +176,7 @@ public final class Painel extends Activity {
                     headers.put("X-Content-Type-Options","nosniff");
                     if ("text/html".equals(type)) {
                         headers.put("Content-Security-Policy",
-                            "script-src 'self'; frame-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'");
+                            "script-src 'self'; connect-src 'self' https://rhnneobuitxslswfbjaj.supabase.co wss://rhnneobuitxslswfbjaj.supabase.co; form-action 'none'; frame-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'");
                     }
                     return new WebResourceResponse(type, "UTF-8", 200, "OK",
                         headers,
@@ -242,8 +257,27 @@ public final class Painel extends Activity {
         panel.loadUrl(PANEL);
     }
 
+    private byte[] pendingPdf;
+    private void notice(String text) {Toast.makeText(this,text,Toast.LENGTH_LONG).show();}
     @Override protected void onActivityResult(int code, int result, Intent data) {
         super.onActivityResult(code,result,data);
+        if(code==29) {
+            final byte[] pdf=pendingPdf;
+            pendingPdf=null;
+            final Uri dest=data==null?null:data.getData();
+            if(result!=RESULT_OK){notice("Salvamento cancelado.");return;}
+            if(pdf==null || dest==null || !"content".equals(dest.getScheme())){notice("Gere o PDF novamente.");return;}
+            new Thread(new Runnable(){ public void run(){
+                try {
+                    try(OutputStream out=getContentResolver().openOutputStream(dest,"w")){
+                        if(out==null)throw new IOException();
+                        out.write(pdf);
+                    }
+                    runOnUiThread(new Runnable(){ public void run(){ notice("PDF salvo."); }});
+                } catch(Exception ex){runOnUiThread(new Runnable(){ public void run(){ notice("Falha ao salvar. Escolha outra pasta."); }});}
+            }}).start();
+            return;
+        }
         if (code == 10 && picker != null) {
             Uri uri = result == RESULT_OK && data != null ? data.getData() : null;
             picker.onReceiveValue(uri != null && "content".equals(uri.getScheme()) ? new Uri[]{uri} : null);

@@ -320,11 +320,12 @@ export function watchMenu(health:(ok:boolean)=>void,update:(products:Product[],c
     return 30000
   },health)
   const invalidate=()=>{ if(active){ revision++; refresh.wake() } }
+  let connected=false
   const channel=db.channel(nextChannelName('public_menu'))
     .on('postgres_changes',{event:'*',schema:'public',table:'products'},invalidate)
     .on('postgres_changes',{event:'*',schema:'public',table:'categories'},invalidate)
     .on('postgres_changes',{event:'UPDATE',schema:'public',table:'settings',filter:'key=eq.store_status'},invalidate)
-    .subscribe(status=>{ if(active && status==="SUBSCRIBED") refresh.wake() })
+    .subscribe(status=>{ if(active && status==="SUBSCRIBED"){ if(connected) refresh.wake(); connected=true } })
   return ()=>{ active=false; refresh(); db.removeChannel(channel) }
 }
 

@@ -1,7 +1,8 @@
+import os
 """Isolated ADM test on built files. No network or real account."""
 from pathlib import Path
 from playwright.sync_api import sync_playwright
-base='https://test.invalid/'
+base='https://appassets.androidplatform.net/' if os.getenv('APK_CSP') else 'https://test.invalid/'
 products=[dict(id=i,name=name,price=20,status='Disponível',category='Combos' if i==1 else 'Bebidas',image='/icon-180.png',description='Teste',combo_drink_options=['Suco'] if i==1 else []) for i,name in enumerate(['Combo X','Suco','Água'],1)]
 saved=[]
 def route(r):
@@ -9,7 +10,7 @@ def route(r):
     if u.startswith(base):
         path=u[len(base):].split('?')[0]
         if path.endswith('/'):path+='index.html'
-        return r.fulfill(path=Path('dist')/path)
+        return r.fulfill(path=Path('dist')/path, headers={'Content-Security-Policy':os.environ['APK_CSP']} if path.endswith('.html') and os.getenv('APK_CSP') else {})
     if 'supabase.co/' not in u:return r.abort()
     data=[]
     if 'auth/v1/token' in u:
@@ -24,6 +25,8 @@ def route(r):
     if 'management_report' in u:
         entry=r.request.post_data_json.get('entry')
         data=dict(costs=[entry] if entry and entry['action']=='add' else [],history=[],backup=None)
+    if '/tables?' in u:
+        data=[dict(id=i,number=str(i).zfill(2),status='Livre') for i in range(1,9)]
     if '/orders?' in u:
         from datetime import datetime,timezone
         data=[dict(id=i,origin='Delivery',total=total,status='Finalizado',payment_method='PIX',items=[dict(id=1,name='Combo teste',quantity=2,price=10)],finalized_at=stamp) for i,total,stamp in [(2,20,datetime.now(timezone.utc).isoformat()),(1,90,'2020-02-02T16:00:00Z')]]
@@ -86,6 +89,18 @@ with sync_playwright() as w:
         p.get_by_text('Configuração',exact=True).first.click()
         p.get_by_role('button',name='Verificar conexão',exact=True).click()
         p.get_by_text('Verificação simulada sem envio').wait_for()
+        p.get_by_text('QR Codes',exact=True).first.click()
+        for opt in ['', '1']:
+            p.get_by_label('Selecionar mesa').select_option(opt)
+            with p.expect_download(timeout=6000) as pdf:
+                p.get_by_text('Baixar PDF',exact=True).click()
+            content=pdf.value.path().read_bytes()
+            assert content.startswith(b'%PDF') and len(content)>5000
+            if os.getenv('QR_OUT'): Path(os.environ['QR_OUT']+pdf.value.suggested_filename).write_bytes(content)
+        p.evaluate('window.MeGustaAlerts={savePdf:(name,data)=>window.savedPdf=[name,data.slice(0,7)]}')
+        p.get_by_text('Baixar PDF',exact=True).click()
+        assert p.evaluate('window.savedPdf')==['MG-mesa-01.pdf','JVBERi0']
+        p.evaluate('delete window.MeGustaAlerts')
         p.get_by_text('Central',exact=True).first.click()
         p.get_by_text('Lucro estimado').first.wait_for()
         p.get_by_text('Carne · 1 × 1000 g').wait_for()
