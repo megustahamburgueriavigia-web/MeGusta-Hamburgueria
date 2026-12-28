@@ -3,7 +3,7 @@ import { supabase } from '../../lib/supabase'
 import { newRequestId } from '../../lib/storage'
 import { formatCurrency } from '../../lib/printer'
 
-type Cost = {
+export type Cost = {
   id: string | null
   spent: string
   category: string
@@ -30,6 +30,7 @@ const areas: Record<string, string> = {
   settings: 'Configuração',
   app_users: 'Equipe',
   costs: 'Despesa',
+  members:'Adesão à fidelidade', rewards:'Resgate de pontos',
   ingredients: 'Insumo', recipes: 'Ficha técnica', movements: 'Estoque',
 }
 const actions: Record<string, string> = {

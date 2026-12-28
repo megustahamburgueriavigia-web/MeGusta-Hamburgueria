@@ -1,3 +1,4 @@
+import { Owner } from './Owner'
 import { Inventory } from './Inventory'
 import SalesReport from './SalesReport'
 import {movements} from '../../lib/sales'
@@ -106,7 +107,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   onUpdateCaixa,
 }) => {
   const [activeTab, setActiveTab] = useState<
-    'inventory' | 'dashboard' | 'products' | 'categories' | 'entregadores' | 'fita' | 'acerto' | 'entregasReport' | 'settings' | 'users' | 'caixa' | 'qr'
+    'owner' | 'inventory' | 'dashboard' | 'products' | 'categories' | 'entregadores' | 'fita' | 'acerto' | 'entregasReport' | 'settings' | 'users' | 'caixa' | 'qr'
   >(() => {
     return (localStorage.getItem('adminActiveTab') as any) || 'dashboard';
   });
@@ -622,6 +623,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   };
 
   const ADMIN_TABS = [
+    ...(currentUser?.role==='master' ? [{id:'owner' as const,label:'Central',sublabel:'Proprietário',icon:'📈',activeBg:'bg-emerald-700 border-emerald-400 text-white'}] : []),
     ...(currentUser?.role==='master' ? [{id:'inventory' as const,label:'Estoque',sublabel:'Fichas técnicas',icon:'📦',activeBg:'bg-emerald-700 border-emerald-400 text-white'}] : []),
     {
       id: 'dashboard' as const,
@@ -769,6 +771,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         </div>
       </div>
 
+      {activeTab === 'owner' && currentUser?.role === 'master' && <Owner all={sales} orders={orders} today={today} drivers={entregadores}/>}
       {activeTab === 'inventory' && currentUser?.role === 'master' && <Inventory products={products}/>}
       {activeTab === 'qr' && currentUser?.role === 'master' && <TableCodes tables={tables} />}
             {/* TAB: USERS */}

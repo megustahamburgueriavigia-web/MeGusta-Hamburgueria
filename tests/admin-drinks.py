@@ -17,14 +17,16 @@ def route(r):
     if '/functions/v1/order-copy' in u:
         assert r.request.post_data_json=={'action':'check-whatsapp'}
         data=dict(message='Verificação simulada sem envio')
+    if '/rpc/owner_points' in u:
+        data=dict(registered=True,earned=4,used=1,balance=3,history=[])
     if '/rpc/inventory' in u:
-        data=dict(ingredients=[dict(id='meat',name='Carne',unit='g',price=40,pack=1000,minimum=100,balance=500)],recipes=[],moves=[])
+        data=dict(ingredients=[dict(id='meat',name='Carne',unit='g',price=40,pack=1000,minimum=100,balance=500)],recipes=[dict(product=1,ingredient='meat',qty=300)],moves=[])
     if 'management_report' in u:
         entry=r.request.post_data_json.get('entry')
         data=dict(costs=[entry] if entry and entry['action']=='add' else [],history=[],backup=None)
     if '/orders?' in u:
         from datetime import datetime,timezone
-        data=[dict(id=i,origin='Delivery',total=total,status='Finalizado',payment_method='PIX',items=[dict(name='Combo teste',quantity=2,price=10)],finalized_at=stamp) for i,total,stamp in [(2,20,datetime.now(timezone.utc).isoformat()),(1,90,'2020-02-02T16:00:00Z')]]
+        data=[dict(id=i,origin='Delivery',total=total,status='Finalizado',payment_method='PIX',items=[dict(id=1,name='Combo teste',quantity=2,price=10)],finalized_at=stamp) for i,total,stamp in [(2,20,datetime.now(timezone.utc).isoformat()),(1,90,'2020-02-02T16:00:00Z')]]
     if '/categories?' in u:data=[dict(id=1,name='Combos'),dict(id=2,name='Bebidas')]
     if '/products' in u:
         if r.request.method=='POST':
@@ -84,6 +86,16 @@ with sync_playwright() as w:
         p.get_by_text('Configuração',exact=True).first.click()
         p.get_by_role('button',name='Verificar conexão',exact=True).click()
         p.get_by_text('Verificação simulada sem envio').wait_for()
+        p.get_by_text('Central',exact=True).first.click()
+        p.get_by_text('Lucro estimado').first.wait_for()
+        p.get_by_text('Carne · 1 × 1000 g').wait_for()
+        p.get_by_label('Telefone com DDD').fill('91900000000')
+        p.get_by_text('Consultar',exact=True).click()
+        p.get_by_text('3 pontos disponíveis').wait_for()
+        for label in ['PDF','Excel']:
+            with p.expect_download(timeout=10000) as d:
+                p.get_by_text('Baixar '+label,exact=True).click()
+            assert d.value.path().read_bytes().startswith(b'%PDF' if label=='PDF' else b'PK')
         p.get_by_text('Estoque',exact=True).first.click()
         p.get_by_text('Carne',exact=True).wait_for()
         p.get_by_label('Produto da ficha').select_option('1')

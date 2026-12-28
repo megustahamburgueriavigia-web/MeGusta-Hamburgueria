@@ -1,3 +1,4 @@
+import { Forecast } from '../Forecast'
 import CopyHistory from './CopyHistory'
 import CashHandoffs from '../CashHandoffs'
 import {PrintChecks} from './PrintChecks'
@@ -464,6 +465,7 @@ export const BalcaoDashboard: React.FC<BalcaoDashboardProps> = ({
 
   return (
     <div className="space-y-6">
+      <Forecast orders={orders}/>
       <PrintChecks orders={orders} reprint={handlePrintOrder}/>
       <CopyHistory/>
       <section className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-neutral-800 bg-neutral-900 p-4">

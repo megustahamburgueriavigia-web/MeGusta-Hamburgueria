@@ -4,7 +4,7 @@ import { newRequestId } from '../../lib/storage'
 import { formatCurrency as money } from '../../lib/printer'
 import type { Product } from '../../types'
 
-type Ingredient = {
+export type Ingredient = {
   id: string
   name: string
   unit: string
@@ -13,7 +13,7 @@ type Ingredient = {
   minimum: number
   balance: number
 }
-type Report = {
+export type Report = {
   ingredients: Ingredient[]
   recipes: { ingredient: string; product: number; qty: number }[]
   moves: {
