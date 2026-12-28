@@ -12,3 +12,4 @@ const files=['/painel/','/access.js','/painel.webmanifest','/icon-180.png','/ico
 const source=await readFile('public/sw.js','utf8')
 const version=createHash('sha256').update(source+JSON.stringify(files)+await readFile('dist/access.js','utf8')).digest('hex').slice(0,16)
 await writeFile('dist/sw.js',source.replace('/*BUILD*/[]',JSON.stringify(files)).replace('/*VERSION*/"dev"',JSON.stringify(version)))
+await import('./check-links.mjs')

@@ -22,6 +22,7 @@ done
 "$BUILD_TOOLS/zipalign" -f 4 "$out/apk.zip" "$out/aligned.apk"
 "$BUILD_TOOLS/apksigner" sign --ks "$KEYSTORE" --ks-pass "file:$PASSFILE" --out "$out/MeGusta-Painel.apk" "$out/aligned.apk"
 "$BUILD_TOOLS/apksigner" verify --verbose "$out/MeGusta-Painel.apk"
+node ../scripts/check-links.mjs "$out/MeGusta-Painel.apk"
 (cd "$out/base" && unzip -q ../bundle.zip && mv AndroidManifest.xml manifest/ && zip -qr ../base.zip .)
 java -jar "$BUNDLETOOL" build-bundle --modules="$out/base.zip" --output="$out/MeGusta-Painel.aab"
 java -m jdk.jartool/sun.security.tools.jarsigner.Main -keystore "$KEYSTORE" -storepass:file "$PASSFILE" "$out/MeGusta-Painel.aab" painel
